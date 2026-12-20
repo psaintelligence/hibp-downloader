@@ -9,7 +9,7 @@ ifeq (run,$(firstword $(MAKECMDGOALS)))
   $(eval $(EVAL_ARGS):;@:)
 endif
 
-.PHONY: help format lint test build clean all run release
+.PHONY: help format lint test build clean all run release docs-sync docs-build docs-serve
 
 help:
 ifeq (,$(findstring run,$(MAKECMDGOALS)))
@@ -20,8 +20,11 @@ ifeq (,$(findstring run,$(MAKECMDGOALS)))
 	@echo "  make build   - Build sdist and wheel using uv"
 	@echo "  make run     - Run development version of hibp-downloader (use help, query help, etc.)"
 	@echo "  make clean   - Clean build directories and cache files"
-	@echo "  make release - Release the current version built packages only to PyPI"
-	@echo "  make all     - Run format, lint, test, and build"
+	@echo "  make release    - Release the current version built packages only to PyPI"
+	@echo "  make docs-sync  - Sync documentation dependencies"
+	@echo "  make docs-build - Build documentation site (--strict)"
+	@echo "  make docs-serve - Serve documentation locally"
+	@echo "  make all        - Run format, lint, test, and build"
 endif
 
 format:
@@ -35,7 +38,7 @@ test:
 	uv run pytest tests/ -vv
 
 build:
-	uv run python .agent/workflows/scripts/bump_semver_patch.py
+	uv run python .agents/workflows/scripts/bump_semver_patch.py
 	uv lock --project docs
 	uv build --out-dir dist
 
@@ -71,3 +74,16 @@ release:
 	fi; \
 	echo "Releasing version $$VERSION to PyPI..."; \
 	uv publish $$WHL_FILE $$TAR_FILE
+
+DOCS_VENV := $(HOME)/.local/venvs/hibp-downloader-docs
+DOCS_CACHE := /tmp/.uv-cache-hibp-downloader-docs
+DOCS_UV := UV_PROJECT_ENVIRONMENT=$(DOCS_VENV) UV_CACHE_DIR=$(DOCS_CACHE) UV_LINK_MODE=copy uv
+
+docs-sync:
+	cd docs && $(DOCS_UV) sync
+
+docs-build:
+	cd docs && $(DOCS_UV) run mkdocs build --strict
+
+docs-serve:
+	cd docs && $(DOCS_UV) run mkdocs serve

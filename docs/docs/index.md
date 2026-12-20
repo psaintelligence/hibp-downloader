@@ -1,9 +1,9 @@
 # hibp-downloader
 
 [![pypi](https://img.shields.io/pypi/v/hibp-downloader.svg)](https://pypi.python.org/pypi/hibp-downloader/)
-[![python](https://img.shields.io/pypi/pyversions/hibp-downloader.svg)](https://github.com/threatpatrols/hibp-downloader/)
-[![build tests](https://github.com/threatpatrols/hibp-downloader/actions/workflows/build-tests.yml/badge.svg)](https://github.com/threatpatrols/hibp-downloader/actions/workflows/build-tests.yml)
-[![license](https://img.shields.io/github/license/threatpatrols/hibp-downloader.svg)](https://github.com/threatpatrols/hibp-downloader)
+[![python](https://img.shields.io/pypi/pyversions/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader/)
+[![build tests](https://github.com/psaintelligence/hibp-downloader/actions/workflows/build-tests.yml/badge.svg)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/build-tests.yml)
+[![license](https://img.shields.io/github/license/psaintelligence/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader)
 
 This is a CLI tool to efficiently download a local copy of the pwned password hash data from the very awesome
 [HIBP](https://haveibeenpwned.com/Passwords) pwned passwords [api-endpoint](https://api.pwnedpasswords.com) using all the good bits;
@@ -28,7 +28,7 @@ pipx install hibp-downloader
 ```
 
 ## Usage (download)
-![screenshot-help.png](https://raw.githubusercontent.com/threatpatrols/hibp-downloader/main/docs/docs/assets/img/screenshot-help.png)
+![screenshot-help.png](https://raw.githubusercontent.com/psaintelligence/hibp-downloader/main/docs/docs/assets/img/screenshot-help.png)
 
 ## Performance
 Sample download activity log; host with 32 cores on 500Mbit/s connection. 
@@ -54,7 +54,7 @@ Sample download activity log; host with 32 cores on 500Mbit/s connection.
 ## Usage (query)
 Query passwords directly against the compressed data store — no decompression, no database 
 import required.  This is the recommended approach for any password-checking lookup.
-![screenshot-help.png](https://raw.githubusercontent.com/threatpatrols/hibp-downloader/main/docs/docs/assets/img/screenshot-query-help.png)
+![screenshot-help.png](https://raw.githubusercontent.com/psaintelligence/hibp-downloader/main/docs/docs/assets/img/screenshot-query-help.png)
 
 ## Usage (generate)
 Generate a single decompressed text file from the data store.  If you are generating this to 
@@ -72,6 +72,6 @@ hibp-downloader --data-path /path/to/data validate --hash-type sha1
 
 ## Project
 
- - Docs - [threatpatrols.github.io/hibp-downloader](https://threatpatrols.github.io/hibp-downloader)
+ - Docs - [psaintelligence.github.io/hibp-downloader](https://psaintelligence.github.io/hibp-downloader)
  - PyPI - [pypi.org/project/hibp-downloader/](https://pypi.org/project/hibp-downloader/)
- - Github - [github.com/threatpatrols/hibp-downloader](https://github.com/threatpatrols/hibp-downloader)
+ - Github - [github.com/psaintelligence/hibp-downloader](https://github.com/psaintelligence/hibp-downloader)

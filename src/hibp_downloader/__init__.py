@@ -37,9 +37,9 @@ if "--quiet" in argv or getenv("HIBPDL_QUIET", "").lower().startswith(("true", "
 HELP_EPILOG_FOOTER = f"""
 {__title__} v{__version__}
 
-Docs: [threatpatrols.github.io/hibp-downloader](https://threatpatrols.github.io/hibp-downloader)
+Docs: [psaintelligence.github.io/hibp-downloader](https://psaintelligence.github.io/hibp-downloader)
 
-Project: [github.com/threatpatrols/hibp-downloader](https://github.com/threatpatrols/hibp-downloader)
+Project: [github.com/psaintelligence/hibp-downloader](https://github.com/psaintelligence/hibp-downloader)
 """
 
 logger_get(name=LOGGER_NAME, loglevel=LOGGER_LEVEL)

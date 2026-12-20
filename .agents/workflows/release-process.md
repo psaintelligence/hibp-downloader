@@ -15,7 +15,7 @@ To prevent clobbering existing packages in the build destination (`dist/`), the 
 
 ## Bumping the Version
 
-A helper script is provided at `.agent/workflows/scripts/bump_semver_patch.py` to automate version incrementing.
+A helper script is provided at `.agents/workflows/scripts/bump_semver_patch.py` to automate version incrementing.
 
 ### 1. Automatic Bumping (Recommended)
 Running the `make build` target automatically runs the version bump script before calling `uv build`.
@@ -26,14 +26,14 @@ make build
 ### 2. Manual Bumping
 If you need to bump the version without compiling a package immediately, run the script directly:
 ```bash
-make run -- .agent/workflows/scripts/bump_semver_patch.py
+make run -- .agents/workflows/scripts/bump_semver_patch.py
 ```
 Or use the direct sandboxed `uv` command:
 ```bash
 UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-download \
 UV_CACHE_DIR=/tmp/.uv-cache-hibp-download \
 UV_LINK_MODE=copy \
-uv run python .agent/workflows/scripts/bump_semver_patch.py
+uv run python .agents/workflows/scripts/bump_semver_patch.py
 ```
 
 ---

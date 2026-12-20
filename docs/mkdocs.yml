@@ -12,7 +12,8 @@ nav:
     - Other:
       - project.md
       - license.md
-  - Threat Patrols Docs: https://docs.threatpatrols.com/
+  - GitHub: https://github.com/psaintelligence
+  - PSA Intelligence: https://www.psaintelligence.com
 
 exclude_docs: |
   !.github
@@ -22,20 +23,20 @@ exclude_docs: |
 # ===
 docs_dir: docs
 site_name: HIBP Downloader
-site_url: https://threatpatrols.github.io/hibp-downloader/
+site_url: https://psaintelligence.github.io/hibp-downloader/
 site_author: Nicholas de Jong
 site_description: Efficiently download new pwned password hashes from api.pwnedpasswords.com fast
 
 
 # Repo
 # ===
-repo_url: https://github.com/threatpatrols/hibp-downloader
-repo_name: threatpatrols/hibp-downloader
+repo_url: https://github.com/psaintelligence/hibp-downloader
+repo_name: psaintelligence/hibp-downloader
 
 
 # Copyright
 # ===
-copyright: Copyright &copy; 2023 - 2025 Threat Patrols Pty. Ltd.
+copyright: Copyright &copy; 2023 - 2026 PSA Intelligence Pte Ltd
 
 
 # Theme
@@ -70,11 +71,11 @@ extra:
     property: !ENV GOOGLE_ANALYTICS_KEY
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/threatpatrols/hibp-downloader
+      link: https://github.com/psaintelligence/hibp-downloader
     - icon: fontawesome/brands/python
       link: https://pypi.org/project/hibp-downloader/
     - icon: octicons/browser-16
-      link: https://www.threatpatrols.com
+      link: https://www.psaintelligence.com
 
 
 # Extras
@@ -97,20 +98,6 @@ plugins:
       minify_js: true
       minify_css: true
       minify_html: true
-  - mkdocstrings:
-      default_handler: python
-      handlers:
-        python:
-          paths: [../src]
-          options:
-            heading_level: 3
-            show_root_heading: true
-            show_root_full_path: true
-            show_symbol_type_heading: true
-            show_symbol_type_toc: true
-            signature_crossrefs: true
-            separate_signature: true
-            show_signature_annotations: true
 
 markdown_extensions:
   - abbr
