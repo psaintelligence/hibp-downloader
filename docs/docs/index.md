@@ -2,7 +2,7 @@
 
 [![pypi](https://img.shields.io/pypi/v/hibp-downloader.svg)](https://pypi.org/project/hibp-downloader/)
 [![python](https://img.shields.io/pypi/pyversions/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader/)
-[![build tests](https://github.com/psaintelligence/hibp-downloader/actions/workflows/build-tests.yml/badge.svg)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/build-tests.yml)
+[![project tests](https://github.com/psaintelligence/hibp-downloader/actions/workflows/project-tests.yml/badge.svg)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/project-tests.yml)
 [![license](https://img.shields.io/github/license/psaintelligence/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader)
 
 This is a CLI tool to efficiently download a local copy of the pwned password hash data from the very awesome
