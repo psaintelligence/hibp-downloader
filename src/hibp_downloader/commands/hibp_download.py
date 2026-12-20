@@ -5,7 +5,10 @@ from datetime import datetime
 from multiprocessing import Manager, Process, Queue
 from pathlib import Path
 from queue import Empty
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
+
+if TYPE_CHECKING:
+    from multiprocessing.queues import Queue as MPQueue
 
 import httpx
 import typer
@@ -149,7 +152,7 @@ def main(
         results_queue_process.daemon = True
         results_queue_process.start()
 
-        work_queue: Queue[Any] = Queue()
+        work_queue: MPQueue[Any] = Queue()
         worker_args = WorkerArgs(
             hash_type=hash_type,
             data_path=Path(data_path_str),
@@ -235,7 +238,7 @@ def main(
 
 
 def enqueue_worker_tasks(
-    first_hash: str, last_hash: str, worker_count: int, queue: Queue[Any], chunk_size: int = 10
+    first_hash: str, last_hash: str, worker_count: int, queue: "MPQueue[Any]", chunk_size: int = 10
 ) -> None:
     normalized_first, normalized_last = validate_hash_range(first_hash, last_hash)
     prefix_chunks = iterable_chunker(
@@ -250,7 +253,7 @@ def enqueue_worker_tasks(
 
 
 def start_worker_processes(
-    work_queue: Queue[Any], result_queue: Any, worker_count: int, worker_args: WorkerArgs
+    work_queue: "MPQueue[Any]", result_queue: Any, worker_count: int, worker_args: WorkerArgs
 ) -> list[Process]:
     worker_processes = []
     for worker_index in range(worker_count):
@@ -264,12 +267,14 @@ def start_worker_processes(
     return worker_processes
 
 
-def queue_worker_process(work_queue: Queue[Any], result_queue: Any, worker_index: int, worker_args: WorkerArgs) -> None:
+def queue_worker_process(
+    work_queue: "MPQueue[Any]", result_queue: Any, worker_index: int, worker_args: WorkerArgs
+) -> None:
     asyncio.run(async_worker_loop(work_queue, result_queue, worker_index, worker_args))
 
 
 async def async_worker_loop(
-    work_queue: Queue[Any], result_queue: Any, worker_index: int, worker_args: WorkerArgs
+    work_queue: "MPQueue[Any]", result_queue: Any, worker_index: int, worker_args: WorkerArgs
 ) -> None:
     loop = asyncio.get_running_loop()
 
