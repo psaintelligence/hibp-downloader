@@ -1,4 +1,4 @@
-# hibp-downloader
+# PSA Intelligence HIBP Downloader
 
 [![pypi](https://img.shields.io/pypi/v/hibp-downloader.svg)](https://pypi.org/project/hibp-downloader/)
 [![python](https://img.shields.io/pypi/pyversions/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader/)
