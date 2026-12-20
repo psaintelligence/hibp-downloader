@@ -1,6 +1,11 @@
-export UV_PROJECT_ENVIRONMENT=$(HOME)/.local/venvs/hibp-download
-export UV_CACHE_DIR=/tmp/.uv-cache-hibp-download
-export UV_LINK_MODE=copy
+PROJECT := hibp-downloader
+VENV := $(HOME)/.local/venvs/$(PROJECT)
+CACHE := /tmp/.uv-cache-$(PROJECT)
+UV := UV_PROJECT_ENVIRONMENT=$(VENV) UV_CACHE_DIR=$(CACHE) UV_LINK_MODE=copy uv
+
+DOCS_VENV := $(HOME)/.local/venvs/$(PROJECT)-docs
+DOCS_CACHE := /tmp/.uv-cache-$(PROJECT)-docs
+DOCS_UV := UV_PROJECT_ENVIRONMENT=$(DOCS_VENV) UV_CACHE_DIR=$(DOCS_CACHE) UV_LINK_MODE=copy uv
 
 # Capture trailing arguments for make run (maps exactly "help" to "--help")
 ifeq (run,$(firstword $(MAKECMDGOALS)))
@@ -9,42 +14,68 @@ ifeq (run,$(firstword $(MAKECMDGOALS)))
   $(eval $(EVAL_ARGS):;@:)
 endif
 
-.PHONY: help format lint test build clean all run release docs-sync docs-build docs-serve
+.PHONY: help setup sync format lint lint-fix typecheck test test-verbose test-live build clean all run docs-sync docs-build docs-serve
+.DEFAULT_GOAL := help
 
 help:
 ifeq (,$(findstring run,$(MAKECMDGOALS)))
 	@echo "Available targets:"
-	@echo "  make format  - Format code with ruff"
-	@echo "  make lint    - Lint code with ruff and mypy"
-	@echo "  make test    - Run tests using pytest"
-	@echo "  make build   - Build sdist and wheel using uv"
-	@echo "  make run     - Run development version of hibp-downloader (use help, query help, etc.)"
-	@echo "  make clean   - Clean build directories and cache files"
-	@echo "  make release    - Release the current version built packages only to PyPI"
-	@echo "  make docs-sync  - Sync documentation dependencies"
-	@echo "  make docs-build - Build documentation site (--strict)"
-	@echo "  make docs-serve - Serve documentation locally"
-	@echo "  make all        - Run format, lint, test, and build"
+	@echo "  make setup        - Create isolated venv and sync dev dependencies"
+	@echo "  make sync         - Sync dev dependencies"
+	@echo "  make lint         - Run ruff lint & format checks"
+	@echo "  make format       - Format code with ruff"
+	@echo "  make lint-fix     - Auto-fix ruff issues and format"
+	@echo "  make typecheck    - Run basedpyright"
+	@echo "  make test         - Run offline pytest suite"
+	@echo "  make test-verbose - Run offline pytest suite (verbose)"
+	@echo "  make test-live    - Run live integration tests against api.pwnedpasswords.com"
+	@echo "  make build        - Build sdist and wheel using uv"
+	@echo "  make run          - Run development version of hibp-downloader (use help, query help, etc.)"
+	@echo "  make clean        - Clean build & cache artifacts"
+	@echo "  make docs-sync    - Sync documentation dependencies"
+	@echo "  make docs-build   - Build documentation site (--strict)"
+	@echo "  make docs-serve   - Serve documentation locally"
+	@echo "  make all          - Run lint, typecheck, test, and build"
+	@echo ""
+	@echo "Note: PyPI releases are published via GitHub Actions OIDC on vX.Y.Z tags."
 endif
 
+setup:
+	$(UV) venv --clear $(VENV)
+	$(UV) sync --group dev
+
+sync:
+	$(UV) sync --group dev
+
 format:
-	uv run ruff format .
+	$(UV) run --group dev ruff format src tests
 
 lint:
-	uv run ruff check .
-	uv run mypy src
+	$(UV) run --group dev ruff check src tests
+	$(UV) run --group dev ruff format --check src tests
+
+lint-fix:
+	$(UV) run --group dev ruff check --fix src tests
+	$(UV) run --group dev ruff format src tests
+
+typecheck:
+	$(UV) run --group dev basedpyright
 
 test:
-	uv run pytest tests/ -vv
+	$(UV) run --group dev pytest
+
+test-verbose:
+	$(UV) run --group dev pytest -vv
+
+test-live:
+	$(UV) run --group dev pytest -m live -vv
 
 build:
-	uv run python .agents/workflows/scripts/bump_semver_patch.py
-	uv lock --project docs
-	uv build --out-dir dist
+	$(UV) build
 
-# clean: NB > do not remove dist/ or build/
 clean:
-	rm -rf .pdm-build/ .mypy_cache/ .pytest_cache/ .ruff_cache/
+	rm -rf build/ .pdm-build/ .mypy_cache/ .pytest_cache/ .ruff_cache/ *.egg-info src/*.egg-info
+	find src tests -type d -name __pycache__ -prune -exec rm -rf {} +
 
 run:
 	@echo "--------------------------------------------------------"
@@ -52,38 +83,15 @@ run:
 	@echo "make -- run --data-path <path> <hibp-command>"
 	@echo "--------------------------------------------------------"
 	@echo ""
-	uv run hibp-downloader $(ARGS) $(RUN_ARGS) || true
+	$(UV) run hibp-downloader $(ARGS) $(RUN_ARGS) || true
 
-all: format lint test build
-
-release:
-	@if [ -z "$(UV_PUBLISH_TOKEN)" ]; then \
-		echo "Error: UV_PUBLISH_TOKEN environment variable is not set." >&2; \
-		exit 1; \
-	fi
-	@VERSION=$$(grep -m 1 -E '^version' pyproject.toml | cut -d '"' -f 2); \
-	if [ -z "$$VERSION" ]; then \
-		echo "Error: Could not determine version from pyproject.toml" >&2; \
-		exit 1; \
-	fi; \
-	WHL_FILE="dist/hibp_downloader-$$VERSION-py3-none-any.whl"; \
-	TAR_FILE="dist/hibp_downloader-$$VERSION.tar.gz"; \
-	if [ ! -f "$$WHL_FILE" ] || [ ! -f "$$TAR_FILE" ]; then \
-		echo "Error: Release files for version $$VERSION not found. Please run 'make build' first." >&2; \
-		exit 1; \
-	fi; \
-	echo "Releasing version $$VERSION to PyPI..."; \
-	uv publish $$WHL_FILE $$TAR_FILE
-
-DOCS_VENV := $(HOME)/.local/venvs/hibp-downloader-docs
-DOCS_CACHE := /tmp/.uv-cache-hibp-downloader-docs
-DOCS_UV := UV_PROJECT_ENVIRONMENT=$(DOCS_VENV) UV_CACHE_DIR=$(DOCS_CACHE) UV_LINK_MODE=copy uv
+all: lint typecheck test build
 
 docs-sync:
 	cd docs && $(DOCS_UV) sync
 
 docs-build:
-	cd docs && $(DOCS_UV) run mkdocs build --strict
+	cd docs && $(DOCS_UV) run zensical build --clean --strict
 
 docs-serve:
-	cd docs && $(DOCS_UV) run mkdocs serve
+	cd docs && $(DOCS_UV) run zensical serve

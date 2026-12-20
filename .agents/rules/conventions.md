@@ -5,7 +5,7 @@ These are strict, non-negotiable guidelines for writing code in this repository.
 ## Python Conventions
 
 - **Formatting**: Adhere to `ruff` configuration defined in `pyproject.toml` (target line-length: 120).
-- **Type Hints**: Strict typing is required and verified via `mypy`. Use modern, native Python typing constructs where possible. Use `Annotated` for Typer options.
+- **Type Hints**: Strict typing is required and verified via `basedpyright`. Use modern, native Python typing constructs where possible. Use `Annotated` for Typer options.
 - **Imports**: Group imports into three sections (standard library, third-party, local package) and remove unused imports.
 - **CLI Commands**: CLI commands are built using the `typer` library and are dynamically loaded from [commands](file:///home/ndejong/cyberco/projects/hibp-downloader/src/hibp_downloader/commands/). Do not statically register or import commands in `main.py`.
 - **Async I/O**: Use `aiofiles` and `httpx` for all network/disk I/O bound tasks to prevent blocking the event loop.

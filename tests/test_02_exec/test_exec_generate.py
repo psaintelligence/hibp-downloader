@@ -1,17 +1,23 @@
 import os
+from pathlib import Path
 from uuid import uuid4
+
+import pytest
 
 from ..helpers.content_inspect import is_match_error_warn
 from ..helpers.exec_helpers import exec_command
 
+pytestmark = pytest.mark.live
 
-def test_exec_generate():
+
+def test_exec_generate(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
-    filename = f"/tmp/hibp-test/{prefix}.output"
+    data_path = str(tmp_path / prefix)
+    filename = str(tmp_path / f"{prefix}.output")
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -19,6 +25,7 @@ def test_exec_generate():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=["does not exist, creating it now"]):
         raise AssertionError("ERROR/WARN detected in hibp response")
@@ -28,7 +35,7 @@ def test_exec_generate():
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "generate",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -37,31 +44,32 @@ def test_exec_generate():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=[]):
         raise AssertionError("ERROR/WARN detected in hibp response")
 
     if not os.path.isfile(filename):
-        raise FileExistsError(f"Unable to locate outout file {filename}")
+        raise FileNotFoundError(f"Unable to locate output file {filename}")
 
-    stdout, stderr, rc = exec_command("cat", args=[filename])
-    assert stderr == b""
-
-    lines = stdout.decode().split("\n")
+    content = Path(filename).read_text(encoding="utf8")
+    assert not content.startswith("\n")
+    lines = content.splitlines()
     assert len(lines) > 500
     for line in lines:
+        assert ":" in line
         assert ".gz" not in line
-        assert "hibp-test" not in line
 
 
-def test_exec_generate_sha1():
+def test_exec_generate_sha1(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
-    filename = f"/tmp/hibp-test/{prefix}.output"
+    data_path = str(tmp_path / prefix)
+    filename = str(tmp_path / f"{prefix}.output")
     hash_type = "sha1"
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -70,6 +78,7 @@ def test_exec_generate_sha1():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=["does not exist, creating it now"]):
         raise AssertionError("ERROR/WARN detected in hibp response")
@@ -79,7 +88,7 @@ def test_exec_generate_sha1():
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "generate",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -89,28 +98,24 @@ def test_exec_generate_sha1():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=[]):
         raise AssertionError("ERROR/WARN detected in hibp response")
 
-    if not os.path.isfile(filename):
-        raise FileExistsError(f"Unable to locate outout file {filename}")
-
-    stdout, stderr, rc = exec_command("cat", args=[filename])
-    assert stderr == b""
-
-    lines = stdout.decode().split("\n")
+    lines = Path(filename).read_text(encoding="utf8").splitlines()
     assert len(lines) > 500
 
 
-def test_exec_generate_ntlm():
+def test_exec_generate_ntlm(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
-    filename = f"/tmp/hibp-test/{prefix}.output"
+    data_path = str(tmp_path / prefix)
+    filename = str(tmp_path / f"{prefix}.output")
     hash_type = "ntlm"
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -119,6 +124,7 @@ def test_exec_generate_ntlm():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=["does not exist, creating it now"]):
         raise AssertionError("ERROR/WARN detected in hibp response")
@@ -128,7 +134,7 @@ def test_exec_generate_ntlm():
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "generate",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -138,28 +144,25 @@ def test_exec_generate_ntlm():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=[]):
         raise AssertionError("ERROR/WARN detected in hibp response")
 
-    if not os.path.isfile(filename):
-        raise FileExistsError(f"Unable to locate outout file {filename}")
-
-    stdout, stderr, rc = exec_command("cat", args=[filename])
-    assert stderr == b""
-
-    lines = stdout.decode().split("\n")
+    lines = Path(filename).read_text(encoding="utf8").splitlines()
     assert len(lines) > 500
 
 
-def test_exec_generate_w_metadata_path():
+def test_exec_generate_w_metadata_path(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
-    filename = f"/tmp/hibp-test/{prefix}.output"
+    data_path = str(tmp_path / "data" / prefix)
+    metadata_path = str(tmp_path / "metadata" / prefix)
+    filename = str(tmp_path / f"{prefix}.output")
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
-        "--metadata-path", f"/tmp/hibp-test-metadata/{prefix}",
+        "--data-path", data_path,
+        "--metadata-path", metadata_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -167,6 +170,7 @@ def test_exec_generate_w_metadata_path():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=["does not exist, creating it now"]):
         raise AssertionError("ERROR/WARN detected in hibp response")
@@ -176,8 +180,8 @@ def test_exec_generate_w_metadata_path():
 
     # fmt: off
     args = [
-        "--data-path", f"/tmp/hibp-test/{prefix}",
-        "--metadata-path", f"/tmp/hibp-test-metadata/{prefix}",
+        "--data-path", data_path,
+        "--metadata-path", metadata_path,
         "generate",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}4",
@@ -186,15 +190,10 @@ def test_exec_generate_w_metadata_path():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=[]):
         raise AssertionError("ERROR/WARN detected in hibp response")
 
-    if not os.path.isfile(filename):
-        raise FileExistsError(f"Unable to locate outout file {filename}")
-
-    stdout, stderr, rc = exec_command("cat", args=[filename])
-    assert stderr == b""
-
-    lines = stdout.decode().split("\n")
+    lines = Path(filename).read_text(encoding="utf8").splitlines()
     assert len(lines) > 500

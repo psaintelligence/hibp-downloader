@@ -1,5 +1,9 @@
+import asyncio
 import random
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any
 
 import httpx
 
@@ -9,13 +13,57 @@ from hibp_downloader.lib.logger import logger_get
 
 logger = logger_get(LOGGER_NAME)
 
-__TESTING_RANDOM_ERROR_INJECT_RATE = 0  # manual development testing only
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap per prefix response
+RETRY_BACKOFF_BASE = 0.5  # seconds
+RETRY_BACKOFF_MAX = 30.0  # seconds
+
+
+def _is_retryable_status(status_code: int) -> bool:
+    return status_code == 429 or 500 <= status_code < 600
+
+
+def _parse_retry_after(header_value: str | None, backoff_max: float = RETRY_BACKOFF_MAX) -> float | None:
+    if not header_value:
+        return None
+    stripped = header_value.strip()
+    if not stripped:
+        return None
+    try:
+        seconds = float(stripped)
+        if seconds < 0:
+            return 0.0
+        return min(seconds, backoff_max)
+    except ValueError:
+        pass
+    try:
+        retry_dt = parsedate_to_datetime(stripped)
+        if retry_dt.tzinfo is None:
+            retry_dt = retry_dt.replace(tzinfo=timezone.utc)
+        delta = (retry_dt - datetime.now(timezone.utc)).total_seconds()
+        return min(max(delta, 0.0), backoff_max)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _compute_retry_delay(
+    attempt: int,
+    retry_after: str | None = None,
+    backoff_base: float = RETRY_BACKOFF_BASE,
+    backoff_max: float = RETRY_BACKOFF_MAX,
+) -> float:
+    parsed_retry_after = _parse_retry_after(retry_after, backoff_max=backoff_max)
+    if parsed_retry_after is not None:
+        return parsed_retry_after
+    if backoff_base <= 0:
+        return 0.0
+    exp_delay = min(backoff_base * (2 ** (attempt - 1)), backoff_max)
+    return random.uniform(exp_delay * 0.5, exp_delay)
 
 
 async def httpx_debug_request(request: httpx.Request) -> None:
     logger.debug(f"request: {request.method} {request.url}")
-    if "_content" in vars(request) and request._content:  # noqa
-        logger.debug(f"request-data: {request._content!r}")  # noqa
+    if "_content" in vars(request) and request._content:  # noqa: SLF001
+        logger.debug(f"request-data: {request._content!r}")  # noqa: SLF001
 
 
 async def httpx_debug_response(response: httpx.Response) -> None:
@@ -36,7 +84,20 @@ async def httpx_binary_response(
     verify: str | bool = "",
     debug: bool = False,
     client: httpx.AsyncClient | None = None,
+    max_response_bytes: int = MAX_RESPONSE_BYTES,
+    backoff_base: float = RETRY_BACKOFF_BASE,
 ) -> Any:
+    if client is not None:
+        return await _httpx_binary_response_with_client(
+            client=client,
+            url=url,
+            method=method,
+            max_retries=max_retries,
+            etag=etag,
+            max_response_bytes=max_response_bytes,
+            backoff_base=backoff_base,
+        )
+
     httpx_client = httpx_client_options(
         etag=etag,
         encoding=encoding,
@@ -45,22 +106,15 @@ async def httpx_binary_response(
         verify=verify,
         debug=debug,
     )
-
-    if client:
-        return await _httpx_binary_response_with_client(
-            client=client,
-            url=url,
-            method=method,
-            max_retries=max_retries,
-            etag=etag,
-        )
-
     async with httpx.AsyncClient(**httpx_client) as http_client:
         return await _httpx_binary_response_with_client(
             client=http_client,
             url=url,
             method=method,
             max_retries=max_retries,
+            etag=etag,
+            max_response_bytes=max_response_bytes,
+            backoff_base=backoff_base,
         )
 
 
@@ -115,10 +169,10 @@ def httpx_client_options(
         "trust_env": False,
     }
 
-    if not proxy == "":
+    if proxy != "":
         client_options["proxy"] = proxy
 
-    if not verify == "":
+    if verify != "":
         client_options["verify"] = verify
 
     if event_hooks:
@@ -133,35 +187,59 @@ async def _httpx_binary_response_with_client(
     method: str = "GET",
     max_retries: int = 3,
     etag: str | None = None,
+    max_response_bytes: int = MAX_RESPONSE_BYTES,
+    backoff_base: float = RETRY_BACKOFF_BASE,
 ) -> Any:
-    original_url = url
+    effective_retries = max(1, max_retries)
     attempt = 0
 
-    if __TESTING_RANDOM_ERROR_INJECT_RATE and __TESTING_RANDOM_ERROR_INJECT_RATE > random.random():
-        url = url.replace("http", "BR0KEN")
-        logger.warning(f"Testing, creating broken URL {url}")
-
-    while attempt < max_retries:
+    while attempt < effective_retries:
         attempt += 1
-        logger.debug(f"Request attempt {attempt} of {max_retries} for {url!r}")
+        logger.debug(f"Request attempt {attempt} of {effective_retries} for {url!r}")
         per_request_headers = {"If-None-Match": etag} if etag else {}
         request = client.build_request(method=method, url=url, headers=per_request_headers)
-        response = None
+        retry_delay: float | None = None
         try:
             response = await client.send(request=request, stream=True)
             try:
-                response.binary = b"".join([part async for part in response.aiter_raw()])  # type: ignore[attr-defined]
-                return response
+                if _is_retryable_status(response.status_code):
+                    retry_after = response.headers.get("retry-after")
+                    logger.warning(
+                        f"Request [{attempt} of {effective_retries}] received HTTP {response.status_code} "
+                        f"for {request.method!r} {url!r}"
+                    )
+                    if attempt >= effective_retries:
+                        raise HibpDownloaderException(
+                            f"Request failed after {attempt} retries (HTTP {response.status_code}): {url!r}"
+                        )
+                    retry_delay = _compute_retry_delay(attempt, retry_after=retry_after, backoff_base=backoff_base)
+                elif response.status_code == 200:
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    async for part in response.aiter_raw():
+                        total_bytes += len(part)
+                        if total_bytes > max_response_bytes:
+                            raise HibpDownloaderException(
+                                f"Response exceeded maximum allowed size of {max_response_bytes} bytes: {url!r}"
+                            )
+                        chunks.append(part)
+                    response.binary = b"".join(chunks)  # type: ignore[attr-defined]
+                    return response
+                else:
+                    # Never return error/non-200 bodies for saving
+                    response.binary = b""  # type: ignore[attr-defined]
+                    return response
             finally:
                 await response.aclose()
-        except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.HTTPError):
-            logger.warning(f"Request [{attempt} of {max_retries}] failed for {request.method!r} {url!r}")
-            if attempt >= max_retries:
-                raise HibpDownloaderException(f"Request failed after {attempt} retries: {original_url!r}")
-            if "BR0KEN" in url:
-                url = url.replace("BR0KEN", "http")
-            else:
-                url = original_url
+        except httpx.HTTPError as exc:
+            logger.warning(f"Request [{attempt} of {effective_retries}] failed for {request.method!r} {url!r}: {exc}")
+            if attempt >= effective_retries:
+                raise HibpDownloaderException(f"Request failed after {attempt} retries: {url!r}") from exc
+            retry_delay = _compute_retry_delay(attempt, backoff_base=backoff_base)
+
+        if retry_delay is not None:
+            if retry_delay > 0:
+                await asyncio.sleep(retry_delay)
             continue
 
-    raise HibpDownloaderException(f"Request failed after {max_retries} retries: {original_url!r}")
+    raise HibpDownloaderException(f"Request failed after {effective_retries} retries: {url!r}")

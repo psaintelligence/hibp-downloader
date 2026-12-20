@@ -23,4 +23,4 @@ class WorkerArgs:
     worker_index: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {k: v for k, v in asdict(self).items()}
+        return asdict(self)

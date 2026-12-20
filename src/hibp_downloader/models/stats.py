@@ -22,33 +22,35 @@ class QueueItemStats:
     remote_source_origin_source_count: int
     unknown_source_status_count: int
 
-    start_time: float = field(default=time.time())
-    __end_time: float | None = field(default=None)
-    __request_rate: float = field(default=0)  # per-second
-    __bytes_processed_rate: float = field(default=0)  # per-second
+    start_time: float = field(default_factory=time.time)
+    _end_time: float | None = field(default=None, init=False, repr=False)
+    _request_rate: float = field(default=0, init=False, repr=False)  # per-second
+    _bytes_processed_rate: float = field(default=0, init=False, repr=False)  # per-second
 
     @property
     def request_rate(self) -> float:
-        return self.__request_rate
+        return self._request_rate
 
     @property
     def bytes_processed_rate(self) -> float:
-        return self.__bytes_processed_rate
+        return self._bytes_processed_rate
 
     @property
     def run_time(self) -> float:
-        return self.end_time - self.start_time  # type: ignore[operator]
+        if self.end_time is None:
+            return time.time() - self.start_time
+        return self.end_time - self.start_time
 
     @property
     def end_time(self) -> float | None:
-        return self.__end_time
+        return self._end_time
 
     @end_time.setter
     def end_time(self, value: float) -> None:
-        self.__end_time = value
+        self._end_time = value
         if self.run_time > 0:
-            self.__request_rate = self.request_count / self.run_time
-            self.__bytes_processed_rate = self.bytes_processed / self.run_time
+            self._request_rate = self.request_count / self.run_time
+            self._bytes_processed_rate = self.bytes_processed / self.run_time
 
     def end_trigger(self) -> None:
         self.end_time = time.time()
@@ -72,32 +74,34 @@ class QueueRunningStats:
     remote_source_origin_source_count_sum: int = field(default=0)
     unknown_source_status_count_sum: int = field(default=0)
 
-    __end_time: float | None = field(default=None)
-    __request_rate_total: float = field(default=0)  # per-second
-    __bytes_processed_rate_total: float = field(default=0)  # per-second
+    _end_time: float | None = field(default=None, init=False, repr=False)
+    _request_rate_total: float = field(default=0, init=False, repr=False)  # per-second
+    _bytes_processed_rate_total: float = field(default=0, init=False, repr=False)  # per-second
 
     @property
     def request_rate_total(self) -> float:
-        return self.__request_rate_total
+        return self._request_rate_total
 
     @property
     def bytes_processed_rate_total(self) -> float:
-        return self.__bytes_processed_rate_total
+        return self._bytes_processed_rate_total
 
     @property
     def run_time(self) -> float:
-        return self.end_time - self.start_time  # type: ignore[operator]
+        if self.end_time is None:
+            return time.time() - self.start_time
+        return self.end_time - self.start_time
 
     @property
     def end_time(self) -> float | None:
-        return self.__end_time
+        return self._end_time
 
     @end_time.setter
     def end_time(self, value: float) -> None:
-        self.__end_time = value
+        self._end_time = value
         if self.run_time > 0:
-            self.__request_rate_total = self.request_count_sum / self.run_time
-            self.__bytes_processed_rate_total = self.bytes_processed_sum / self.run_time
+            self._request_rate_total = self.request_count_sum / self.run_time
+            self._bytes_processed_rate_total = self.bytes_processed_sum / self.run_time
 
     def end_trigger(self) -> None:
         self.end_time = time.time()
@@ -105,7 +109,7 @@ class QueueRunningStats:
     def add_item_stats(self, item: QueueItemStats) -> None:
         self.queue_item_count += 1
         self.prefix_latest = item.prefix_last
-        self.prefix_count_sum += item.request_count
+        self.prefix_count_sum += item.prefix_count
         self.request_count_sum += item.request_count
         self.bytes_received_sum += item.bytes_received
         self.bytes_processed_sum += item.bytes_processed

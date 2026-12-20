@@ -1,0 +1,109 @@
+[project]
+site_name = "HIBP Downloader"
+site_url = "https://psaintelligence.github.io/hibp-downloader/"
+site_author = "Nicholas de Jong"
+site_description = "Efficiently download new pwned password hashes from api.pwnedpasswords.com fast"
+repo_url = "https://github.com/psaintelligence/hibp-downloader"
+repo_name = "psaintelligence/hibp-downloader"
+copyright = "Copyright &copy; 2023 - 2026 PSA Intelligence Pte Ltd"
+docs_dir = "docs"
+extra_css = ["assets/css/extra.css"]
+extra_javascript = ["assets/js/extra.js"]
+
+nav = [
+    { "HIBP Downloader" = [
+        { "Home" = "index.md" },
+        { "Commands" = [
+            "command/download.md",
+            "command/query.md",
+            "command/generate.md",
+            "command/validate.md",
+        ] },
+        { "Other" = [
+            "project.md",
+            "license.md",
+        ] },
+    ] },
+    { "GitHub" = "https://github.com/psaintelligence" },
+    { "PSA Intelligence" = "https://www.psaintelligence.com" },
+]
+
+[project.theme]
+variant = "classic"
+language = "en"
+logo = "assets/img/passkey-white-128x128.png"
+favicon = "assets/img/passkey-black-128x128.png"
+features = [
+    "navigation.expand",
+    "navigation.top",
+    "navigation.tabs",
+    "navigation.tabs.sticky",
+    "search.highlight",
+]
+
+[project.theme.font]
+text = "Roboto"
+code = "Roboto Mono"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "red"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/psaintelligence/hibp-downloader"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/python"
+link = "https://pypi.org/project/hibp-downloader/"
+
+[[project.extra.social]]
+icon = "octicons/browser-16"
+link = "https://www.psaintelligence.com"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+meta = {}
+
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions."pymdownx.inlinehilite"]
+[project.markdown_extensions."pymdownx.snippets"]
+[project.markdown_extensions."pymdownx.caret"]
+[project.markdown_extensions."pymdownx.details"]
+[project.markdown_extensions."pymdownx.keys"]
+[project.markdown_extensions."pymdownx.mark"]
+[project.markdown_extensions."pymdownx.smartsymbols"]
+[project.markdown_extensions."pymdownx.tilde"]
+
+[project.markdown_extensions."pymdownx.arithmatex"]
+generic = true
+
+[project.markdown_extensions."pymdownx.betterem"]
+smart_enable = "all"
+
+[project.markdown_extensions."pymdownx.highlight"]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+
+[project.markdown_extensions."pymdownx.emoji"]
+emoji_index = "zensical.extensions.emoji.twemoji"
+emoji_generator = "zensical.extensions.emoji.to_svg"
+
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [
+    { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+
+[project.markdown_extensions."pymdownx.tabbed"]
+alternate_style = true
+
+[project.markdown_extensions."pymdownx.tasklist"]
+custom_checkbox = true

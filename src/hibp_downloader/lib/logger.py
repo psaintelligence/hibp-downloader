@@ -1,24 +1,24 @@
 #
-# Copyright [2022-2023] Threat Patrols Pty Ltd (https://www.threatpatrols.com)
+# Copyright (c) 2022-2023 Threat Patrols Pty Ltd (https://www.threatpatrols.com)
+# Copyright (c) 2023-2026 PSA Intelligence Pte Ltd (https://www.psaintelligence.com)
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#   http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Licensed under the BSD 3-Clause License; see LICENSE for details.
 #
 
+import copy
 import logging
-from typing import Any, Callable
+import os
+from collections.abc import Callable
+from typing import Any
 
 LOGGING_FORMAT = "%(asctime)s | %(levelname)s | __name__ | %(message)s"
 LOGGING_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S%z"
+
+
+def _should_colorize(stream: Any) -> bool:
+    if os.environ.get("NO_COLOR"):
+        return False
+    return bool(hasattr(stream, "isatty") and stream.isatty())
 
 
 class LoggerNone:
@@ -40,13 +40,15 @@ def logger_get(name: str | None, loglevel: str = "warning", logfile: str | None 
     logging_level = __logger_level_int(loglevel)
     logger.setLevel(logging_level)
 
-    logging_formatter = LoggingFormatterWrapper(
-        fmt=LOGGING_FORMAT, datefmt=LOGGING_TIMESTAMP_FORMAT, name=name, colorize_levelname=True
-    )
-
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging_level)
-    console_handler.setFormatter(logging_formatter)
+    console_formatter = LoggingFormatterWrapper(
+        fmt=LOGGING_FORMAT,
+        datefmt=LOGGING_TIMESTAMP_FORMAT,
+        name=name,
+        colorize_levelname=_should_colorize(console_handler.stream),
+    )
+    console_handler.setFormatter(console_formatter)
 
     logger.addHandler(console_handler)
 
@@ -54,10 +56,16 @@ def logger_get(name: str | None, loglevel: str = "warning", logfile: str | None 
         if logfile:
             file_handler = logging.FileHandler(filename=logfile)
             file_handler.setLevel(logging_level)
-            file_handler.setFormatter(logging_formatter)
+            file_formatter = LoggingFormatterWrapper(
+                fmt=LOGGING_FORMAT,
+                datefmt=LOGGING_TIMESTAMP_FORMAT,
+                name=name,
+                colorize_levelname=False,
+            )
+            file_handler.setFormatter(file_formatter)
             logger.addHandler(file_handler)
-    except (FileNotFoundError, PermissionError):
-        raise PermissionError(f"Unable to write to logfile at: {logfile}")
+    except (FileNotFoundError, PermissionError) as e:
+        raise PermissionError(f"Unable to write to logfile at: {logfile}") from e
 
     return logger
 
@@ -66,8 +74,8 @@ def logger_setlevel(name: str, loglevel: str) -> logging.Logger | LoggerNone:
     logger = logger_get(name)
     logging_level = __logger_level_int(loglevel)
 
-    logger.setLevel(logging_level)
-    if isinstance(logger.handlers, list):
+    if isinstance(logger, logging.Logger):
+        logger.setLevel(logging_level)
         for handler in logger.handlers:
             handler.setLevel(logging_level)
 
@@ -77,11 +85,9 @@ def logger_setlevel(name: str, loglevel: str) -> logging.Logger | LoggerNone:
 def __logger_level_int(loglevel: str) -> int:
     logging_level = logging.getLevelName(loglevel.upper())
     try:
-        int(logging_level)
-    except ValueError:
-        raise ValueError(f"Unknown loglevel requested: {loglevel}")
-
-    return int(logging_level)
+        return int(logging_level)
+    except ValueError as e:
+        raise ValueError(f"Unknown loglevel requested: {loglevel}") from e
 
 
 class LoggingFormatterWrapper(logging.Formatter):
@@ -89,17 +95,16 @@ class LoggingFormatterWrapper(logging.Formatter):
 
     def __init__(self, **kwargs: Any) -> None:
         if "name" in kwargs:
-            kwargs["fmt"] = kwargs.get("fmt", Any).replace("__name__", kwargs["name"])
-            del kwargs["name"]
+            fmt = kwargs.get("fmt", LOGGING_FORMAT)
+            kwargs["fmt"] = str(fmt).replace("__name__", str(kwargs.pop("name")))
         if "colorize_levelname" in kwargs:
-            self.colorize_levelname = True
-            del kwargs["colorize_levelname"]
-        logging.Formatter.__init__(self, **kwargs)
+            self.colorize_levelname = bool(kwargs.pop("colorize_levelname"))
+        super().__init__(**kwargs)
 
     def format(self, record: logging.LogRecord) -> str:
         if self.colorize_levelname:
             return self.colorized_levelname_format(record)
-        return logging.Formatter.format(self, record)
+        return super().format(record)
 
     def colorized_levelname_format(self, record: logging.LogRecord) -> str:
         levelname = record.levelname.upper()
@@ -118,7 +123,8 @@ class LoggingFormatterWrapper(logging.Formatter):
             color_code = None
 
         if color_code:
-            color_reset = "\x1b[0m"  # reset
-            record.levelname = "{}{}{}".format(color_code, record.levelname, color_reset)
+            record_copy = copy.copy(record)
+            record_copy.levelname = f"{color_code}{record.levelname}\x1b[0m"
+            return super().format(record_copy)
 
-        return logging.Formatter.format(self, record)
+        return super().format(record)

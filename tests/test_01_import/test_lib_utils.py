@@ -1,7 +1,8 @@
 from pathlib import Path
-from hibp_downloader.lib.hashing import hashed_sha1, hashed_ntlm, hashed_sha256
+
+from hibp_downloader.lib.filedata import encoding_type_file_suffix, generate_filepath
 from hibp_downloader.lib.generators import hex_sequence, iterable_chunker
-from hibp_downloader.lib.filedata import generate_filepath, encoding_type_file_suffix
+from hibp_downloader.lib.hashing import hashed_ntlm, hashed_sha1, hashed_sha256
 
 
 def test_hashing_sha1():

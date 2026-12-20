@@ -1,75 +1,118 @@
-
 name: build tests & release
 
 on:
   push:
-    branches: [ '*' ]
-    tags: [ '*' ]
+    branches: ["main", "dev"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-
   test:
-    name: "Test & Lint"
+    name: "Test & Lint (Python ${{ matrix.python-version }})"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Install uv
-      uses: astral-sh/setup-uv@v5
-      with:
-        python-version: ${{ matrix.python-version }}
-        enable-cache: true
-        allow-prereleases: true
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
 
-    - name: Run lint and type checks
-      run: |
-        uv run ruff check .
-        uv run ruff format --check .
-        uv run mypy src
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
 
-    - name: Run tests
-      run: |
-        uv run pytest tests/ -vv
+      - name: Sync dependencies
+        run: uv sync --locked --group dev
+
+      - name: Run ruff lint and format checks
+        run: |
+          uv run --group dev ruff check src tests
+          uv run --group dev ruff format --check src tests
+
+      - name: Run typecheck
+        run: uv run --group dev basedpyright
+
+      - name: Run offline test suite
+        run: uv run --group dev pytest -vv
 
   release:
     name: "Build, Attest, & Release"
-    needs: test
-    # Only run this job if a tag was pushed and all tests passed
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [test]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
     permissions:
       id-token: write       # Required for OIDC / Sigstore attestation & PyPI publish
       attestations: write   # Required for generating and storing build provenance
       contents: write       # Required for creating/updating the GitHub Release
 
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Install uv
-      uses: astral-sh/setup-uv@v5
-      with:
-        python-version: "3.12"
-        enable-cache: true
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
-    - name: Build package
-      run: |
-        uv build --out-dir dist
+      - name: Verify git tag matches package version
+        env:
+          TAG_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${TAG_REF#refs/tags/v}"
+          PKG_VERSION="$(python -c "import sys; sys.path.insert(0, 'src'); import hibp_downloader; print(hibp_downloader.__version__)")"
+          echo "Tag version: ${TAG_VERSION}"
+          echo "Package version: ${PKG_VERSION}"
+          if [ "${TAG_VERSION}" != "${PKG_VERSION}" ]; then
+            echo "::error::Pushed git tag '${TAG_VERSION}' does not match package version '${PKG_VERSION}' in src/hibp_downloader/__init__.py"
+            exit 1
+          fi
 
-    - name: Attest build provenance
-      uses: actions/attest-build-provenance@v1
-      with:
-        subject-path: "dist/*"
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
 
-    - name: Publish package to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Build package
+        run: uv build --out-dir dist
 
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v2
-      with:
-        files: |
-          dist/*.whl
-          dist/*.tar.gz
-        generate_release_notes: true
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "dist/*"
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,16 +1,22 @@
+from pathlib import Path
 from uuid import uuid4
+
+import pytest
 
 from ..helpers.content_inspect import is_match_error_warn
 from ..helpers.exec_helpers import exec_command
 
+pytestmark = pytest.mark.live
 
-def test_exec_download_within_local_ttl():
+
+def test_exec_download_within_local_ttl(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
+    data_path = str(tmp_path / prefix)
 
     # fmt: off
     args = [
         "--debug",
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}3"
@@ -18,6 +24,7 @@ def test_exec_download_within_local_ttl():
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
 
+    assert rc == 0
     assert "hibp-downloader | HIBP Downloader" in stderr.decode()
     if is_match_error_warn(content=stderr.decode(), match_excludes=["does not exist, creating it now"]):
         raise AssertionError("ERROR/WARN detected in hibp response")
@@ -29,13 +36,14 @@ def test_exec_download_within_local_ttl():
     # fmt: off
     args = [
         "--debug",
-        "--data-path", f"/tmp/hibp-test/{prefix}",
+        "--data-path", data_path,
         "download",
         "--first-hash", f"{prefix}0",
         "--last-hash", f"{prefix}7"
     ]
     # fmt: on
     stdout, stderr, rc = exec_command("hibp-downloader", args=args)
+    assert rc == 0
     if is_match_error_warn(content=stderr.decode(), match_excludes=[]):
         raise AssertionError("ERROR/WARN detected in hibp response")
 

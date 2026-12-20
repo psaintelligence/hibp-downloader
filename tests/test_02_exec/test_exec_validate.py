@@ -1,18 +1,16 @@
-import os
-import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from ..helpers.content_inspect import is_match_error_warn
+import pytest
+
 from ..helpers.exec_helpers import exec_command
 
+pytestmark = pytest.mark.live
 
-def test_exec_validate():
+
+def test_exec_validate(tmp_path: Path) -> None:
     prefix = str(uuid4().hex)[0:4]
-    data_path = f"/tmp/hibp-test/{prefix}"
-
-    # Clean up any leftover files
-    shutil.rmtree(data_path, ignore_errors=True)
+    data_path = str(tmp_path / prefix)
 
     # 1. Download a small range of hashes (6 prefixes: e.g. e5b90 to e5b95)
     # fmt: off
@@ -73,9 +71,9 @@ def test_exec_validate():
     assert orphan_meta_path.exists()
     orphan_data_path.unlink()  # delete datafile only
 
-    # 5. Run validate command to detect and clean up
+    # 5. Run validate command to detect and clean up (exits non-zero when issues are found)
     stdout_val2, stderr_val2, rc_val2 = exec_command("hibp-downloader", args=args_validate_1)
-    assert rc_val2 == 0
+    assert rc_val2 == 1
 
     stderr_output = stderr_val2.decode()
     assert "Checked prefixes:   6" in stderr_output
@@ -88,15 +86,12 @@ def test_exec_validate():
     assert not corrupt_meta_path.exists()
     assert not orphan_meta_path.exists()
 
-    # 6. Run validate command again - should now report 4 valid, 2 missing, 0 corrupted
+    # 6. Run validate command again - should now report 4 valid, 2 missing, 0 corrupted (exit 1)
     stdout_val3, stderr_val3, rc_val3 = exec_command("hibp-downloader", args=args_validate_1)
-    assert rc_val3 == 0
+    assert rc_val3 == 1
 
     stderr_output3 = stderr_val3.decode()
     assert "Checked prefixes:   6" in stderr_output3
     assert "Valid datafiles:    4" in stderr_output3
     assert "Missing datafiles:  2" in stderr_output3
     assert "Corrupted/deleted:  0" in stderr_output3
-
-    # Clean up the test directory
-    shutil.rmtree(data_path, ignore_errors=True)

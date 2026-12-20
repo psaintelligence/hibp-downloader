@@ -3,13 +3,12 @@ import dataclasses
 import os
 from datetime import datetime
 from multiprocessing import Manager, Process, Queue
-from queue import Empty
 from pathlib import Path
-from typing import Any
+from queue import Empty
+from typing import Annotated, Any
 
 import httpx
 import typer
-from typing import Annotated
 
 from hibp_downloader import (
     APPROX_GZIP_BYTES_PER_HASH,
@@ -33,7 +32,7 @@ from hibp_downloader.lib.filedata import (
     save_metadatafile,
     verify_binary_encoding,
 )
-from hibp_downloader.lib.generators import hex_sequence, iterable_chunker
+from hibp_downloader.lib.generators import hex_sequence, iterable_chunker, validate_hash_range
 from hibp_downloader.lib.hashing import hashed_sha256
 from hibp_downloader.lib.http import httpx_async_client, httpx_binary_response
 from hibp_downloader.lib.logger import logger_get
@@ -80,6 +79,7 @@ def main(
         int,
         typer.Option(
             help="Number of hash-prefixes to consume (asynchronously) per iteration per process",
+            min=1,
         ),
     ] = MULTIPROCESSING_PREFIXES_CHUNK_SIZE_DEFAULT,
     force: Annotated[
@@ -92,16 +92,17 @@ def main(
         int,
         typer.Option(
             help="Time-to-live (seconds) on local metadata cache items; "
-            "prevents requesting the same data twice in this period"
+            "prevents requesting the same data twice in this period",
+            min=0,
         ),
     ] = LOCAL_CACHE_TTL_DEFAULT,
     http_timeout: Annotated[
         int,
-        typer.Option(help="HTTP timeout (seconds) per request"),
+        typer.Option(help="HTTP timeout (seconds) per request", min=1),
     ] = HTTP_TIMEOUT_DEFAULT,
     http_max_retries: Annotated[
         int,
-        typer.Option(help="Maximum number of HTTP request retries on request failure"),
+        typer.Option(help="Maximum number of HTTP request retries on request failure", min=1),
     ] = HTTP_MAX_RETRIES_DEFAULT,
     http_proxy: Annotated[
         str,
@@ -111,121 +112,148 @@ def main(
         str,
         typer.Option(help="Path to cert file to verify SSL connection"),
     ] = "",
-):
+) -> None:
     """
     Download new pwned password hash data from HIBP and update the local --data-path data storage path; use [bold cyan]download --help[/bold cyan] for more.
     """
 
     logger.debug(f"Starting command {app_context.command!r} from {os.path.basename(__file__)!r}")
 
-    if app_context.data_path and not os.path.isdir(app_context.data_path):
-        logger.warning(f"Data path {app_context.data_path!r} does not exist, creating it now...")
-        os.makedirs(app_context.data_path, exist_ok=True)
+    try:
+        normalized_first, normalized_last = validate_hash_range(first_hash, last_hash)
+    except ValueError as e:
+        raise typer.BadParameter(str(e), param_hint="--first-hash / --last-hash") from e
 
-    if app_context.metadata_path and not os.path.isdir(app_context.metadata_path):
-        logger.warning(f"Metadata path {app_context.metadata_path!r} does not exist, creating it now...")
-        os.makedirs(app_context.metadata_path, exist_ok=True)
+    data_path_str = os.path.expanduser(app_context.data_path) if app_context.data_path else ""
+    metadata_path_str = os.path.expanduser(app_context.metadata_path) if app_context.metadata_path else data_path_str
 
-    logger.info(f"data-path {app_context.data_path!r}")
-    logger.info(f"metadata-path {app_context.metadata_path!r}")
+    if data_path_str and not os.path.isdir(data_path_str):
+        logger.warning(f"Data path {data_path_str!r} does not exist, creating it now...")
+        os.makedirs(data_path_str, exist_ok=True)
+
+    if metadata_path_str and not os.path.isdir(metadata_path_str):
+        logger.warning(f"Metadata path {metadata_path_str!r} does not exist, creating it now...")
+        os.makedirs(metadata_path_str, exist_ok=True)
+
+    logger.info(f"data-path {data_path_str!r}")
+    logger.info(f"metadata-path {metadata_path_str!r}")
 
     if force:
         ignore_etag = True
         local_cache_ttl = 0
 
-    manager = Manager()
-    result_queue = manager.Queue()
-    summary_queue = manager.Queue()
-    results_queue_process = Process(target=results_queue_processor, args=(result_queue, summary_queue))
-    results_queue_process.daemon = True
-    results_queue_process.start()
+    with Manager() as manager:
+        result_queue = manager.Queue()
+        summary_queue = manager.Queue()
+        results_queue_process = Process(target=results_queue_processor, args=(result_queue, summary_queue))
+        results_queue_process.daemon = True
+        results_queue_process.start()
 
-    work_queue: Queue = Queue()
-    worker_args = WorkerArgs(
-        hash_type=hash_type,
-        data_path=app_context.data_path,  # type: ignore[arg-type]
-        metadata_path=app_context.metadata_path,  # type: ignore[arg-type]
-        encoding_type=ENCODING_TYPE,
-        ignore_etag=ignore_etag,
-        local_cache_ttl=local_cache_ttl,
-        http_timeout=http_timeout,
-        http_max_retries=http_max_retries,
-        http_proxy=http_proxy,
-        http_certificates=http_certificates,
-        http_debug=False,
-    )
-
-    worker_processes = []
-
-    try:
-        worker_processes = start_worker_processes(
-            work_queue=work_queue, result_queue=result_queue, worker_count=number_of_workers, worker_args=worker_args
-        )
-        enqueue_worker_tasks(
-            first_hash, last_hash, worker_count=len(worker_processes), queue=work_queue, chunk_size=chunk_size
+        work_queue: Queue[Any] = Queue()
+        worker_args = WorkerArgs(
+            hash_type=hash_type,
+            data_path=Path(data_path_str),
+            metadata_path=Path(metadata_path_str),
+            encoding_type=ENCODING_TYPE,
+            ignore_etag=ignore_etag,
+            local_cache_ttl=local_cache_ttl,
+            http_timeout=http_timeout,
+            http_max_retries=http_max_retries,
+            http_proxy=http_proxy,
+            http_certificates=http_certificates,
+            http_debug=app_context.debug,
         )
 
-        logger.info(f"Created {len(worker_processes)} worker processes to consume a queue of prefix-hash values.")
-        logger.info(
-            "Legend: lc = local-cache, et = ETag match, rc = remote-cache, ro = remote-origin, xx = unknown/failed"
-        )
-
-        for i, worker_process in enumerate(worker_processes):
-            worker_process.join()
-            logger.debug(f"Queue worker process {i} finished.")
-
-        result_queue.put(QUEUE_WORKER_EXIT_SENTINEL)
-        results_queue_process.join()
+        worker_processes: list[Process] = []
 
         try:
-            result_summary: dict[str, int] = summary_queue.get(timeout=5)
-        except Empty:
-            logger.error("Download summary process did not return a failure-count summary")
-            raise typer.Exit(1)
-
-        failed_prefix_count = result_summary.get("failed_prefix_count", 0)
-
-        if failed_prefix_count > 0:
-            logger.error(
-                f"Download completed with {failed_prefix_count} failed prefixes; rerun download for the same range to recover."
+            worker_processes = start_worker_processes(
+                work_queue=work_queue,
+                result_queue=result_queue,
+                worker_count=number_of_workers,
+                worker_args=worker_args,
             )
-            raise typer.Exit(1)
+            enqueue_worker_tasks(
+                normalized_first,
+                normalized_last,
+                worker_count=len(worker_processes),
+                queue=work_queue,
+                chunk_size=chunk_size,
+            )
 
-        logger.info("Done")
+            logger.info(f"Created {len(worker_processes)} worker processes to consume a queue of prefix-hash values.")
+            logger.info(
+                "Legend: lc = local-cache, et = ETag match, rc = remote-cache, ro = remote-origin, xx = unknown/failed"
+            )
 
-    except KeyboardInterrupt:
-        logger.warning("Download process interrupted by user. Stopping workers...")
-        for p in worker_processes:
-            if p.is_alive():
-                p.terminate()
-        if results_queue_process.is_alive():
-            results_queue_process.terminate()
+            for i, worker_process in enumerate(worker_processes):
+                worker_process.join()
+                logger.debug(f"Queue worker process {i} finished.")
 
-        work_queue.close()
-        work_queue.cancel_join_thread()
+            result_queue.put(QUEUE_WORKER_EXIT_SENTINEL)
+            results_queue_process.join()
 
-        logger.warning("Workers stopped.")
+            try:
+                result_summary: dict[str, int] = summary_queue.get(timeout=5)
+            except Empty:
+                logger.error("Download summary process did not return a failure-count summary")
+                raise typer.Exit(1) from None
+
+            failed_prefix_count = result_summary.get("failed_prefix_count", 0)
+
+            if failed_prefix_count > 0:
+                logger.error(
+                    f"Download completed with {failed_prefix_count} failed prefixes; rerun download for the same range to recover."
+                )
+                raise typer.Exit(1)
+
+            logger.info("Done")
+
+        except KeyboardInterrupt:
+            logger.warning("Download process interrupted by user. Stopping workers...")
+            for p in worker_processes:
+                if p.is_alive():
+                    p.terminate()
+            if results_queue_process.is_alive():
+                results_queue_process.terminate()
+
+            for p in worker_processes:
+                p.join(timeout=5)
+                if p.is_alive():
+                    p.kill()
+                    p.join()
+            results_queue_process.join(timeout=5)
+            if results_queue_process.is_alive():
+                results_queue_process.kill()
+                results_queue_process.join()
+
+            work_queue.close()
+            work_queue.cancel_join_thread()
+
+            logger.warning("Workers stopped.")
+            raise typer.Exit(130) from None
 
 
 def enqueue_worker_tasks(
-    first_hash: str, last_hash: str, worker_count: int, queue: Queue, chunk_size: int = 10
+    first_hash: str, last_hash: str, worker_count: int, queue: Queue[Any], chunk_size: int = 10
 ) -> None:
+    normalized_first, normalized_last = validate_hash_range(first_hash, last_hash)
     prefix_chunks = iterable_chunker(
-        iterable=hex_sequence(hex_first=first_hash[0:5], hex_last=last_hash[0:5]), size=chunk_size
+        iterable=hex_sequence(hex_first=normalized_first, hex_last=normalized_last), size=chunk_size
     )
 
     for prefix_chunk in prefix_chunks:
         queue.put(prefix_chunk)
 
-    for _ in range(0, worker_count):
+    for _ in range(worker_count):
         queue.put(QUEUE_WORKER_EXIT_SENTINEL)
 
 
 def start_worker_processes(
-    work_queue: Queue, result_queue: Any, worker_count: int, worker_args: WorkerArgs
+    work_queue: Queue[Any], result_queue: Any, worker_count: int, worker_args: WorkerArgs
 ) -> list[Process]:
     worker_processes = []
-    for worker_index in range(0, worker_count):
+    for worker_index in range(worker_count):
         worker_process = Process(
             target=queue_worker_process, args=(work_queue, result_queue, worker_index, worker_args)
         )
@@ -236,11 +264,13 @@ def start_worker_processes(
     return worker_processes
 
 
-def queue_worker_process(work_queue: Queue, result_queue: Queue, worker_index: int, worker_args: WorkerArgs) -> None:
+def queue_worker_process(work_queue: Queue[Any], result_queue: Any, worker_index: int, worker_args: WorkerArgs) -> None:
     asyncio.run(async_worker_loop(work_queue, result_queue, worker_index, worker_args))
 
 
-async def async_worker_loop(work_queue: Queue, result_queue: Queue, worker_index: int, worker_args: WorkerArgs) -> None:
+async def async_worker_loop(
+    work_queue: Queue[Any], result_queue: Any, worker_index: int, worker_args: WorkerArgs
+) -> None:
     loop = asyncio.get_running_loop()
 
     async with httpx_async_client(
@@ -259,8 +289,8 @@ async def async_worker_loop(work_queue: Queue, result_queue: Queue, worker_index
 
 
 async def pwnedpasswords_get_store_gather(
-    result_queue: Queue,
-    hash_prefixes: tuple,
+    result_queue: Any,
+    hash_prefixes: tuple[str, ...],
     worker_args: WorkerArgs,
     http_client: httpx.AsyncClient | None = None,
 ) -> None:
@@ -273,7 +303,7 @@ async def pwnedpasswords_get_store_gather(
     )
 
     metadata_results = []
-    for prefix, res in zip(hash_prefixes, raw_results):
+    for prefix, res in zip(hash_prefixes, raw_results, strict=True):
         if isinstance(res, PrefixMetadata):
             metadata_results.append(res)
         else:
@@ -299,7 +329,7 @@ async def pwnedpasswords_get_and_store_async(
     http_debug: bool,
     ignore_etag: bool,
     local_cache_ttl: int,
-    worker_index: int,
+    worker_index: int | None,
     http_client: httpx.AsyncClient | None = None,
 ) -> PrefixMetadata:
     logger_ = logger_get(name=LOGGER_NAME)
@@ -307,7 +337,7 @@ async def pwnedpasswords_get_and_store_async(
 
     logger_.debug(
         f"{worker_index=} {prefix=} hash_type='{hash_type.value}' {encoding_type=} "
-        f"{http_timeout=} {http_max_retries=} {http_proxy=} {http_certificates=} {http_debug=}"
+        f"{http_timeout=} {http_max_retries=} {http_proxy=} {http_certificates=} {http_debug=} "
         f"{ignore_etag=} {local_cache_ttl=} start_timestamp={str(start_timestamp)}"
     )
 
@@ -322,14 +352,14 @@ async def pwnedpasswords_get_and_store_async(
         datafile_suffix=datafile_suffix,
     )
 
-    if not metadata_existing:
+    if not metadata_existing.data_source:
         logger_.debug(f"No existing metadata, will generate new metadata for {prefix!r}")
 
     etag = None
     if metadata_existing.data_source:
-        if metadata_existing.server_timestamp:
+        if isinstance(metadata_existing.server_timestamp, datetime):
             local_ttl = (
-                local_cache_ttl - (datetime.now().astimezone() - metadata_existing.server_timestamp).total_seconds()  # type: ignore[operator]
+                local_cache_ttl - (datetime.now().astimezone() - metadata_existing.server_timestamp).total_seconds()
             )
             if local_ttl > 0:
                 logger_.debug(f"Skipping {prefix}; local-cache has {local_ttl} time-to-live")
@@ -346,7 +376,7 @@ async def pwnedpasswords_get_and_store_async(
         etag=etag,
         encoding=encoding_type,
         http_timeout=http_timeout,
-        http_max_retires=http_max_retries,
+        http_max_retries=http_max_retries,
         http_proxy=http_proxy,
         http_certificates=http_certificates,
         http_debug=http_debug,
@@ -354,29 +384,39 @@ async def pwnedpasswords_get_and_store_async(
     )
     metadata_latest.start_timestamp = start_timestamp
 
+    # Never overwrite existing metadata or datafiles on failed/unknown responses
+    if metadata_latest.data_source == PrefixMetadataDataSource.unknown_source_status:
+        return metadata_latest
+
     metadata = metadata_existing
     for f in dataclasses.fields(metadata_latest):
         value = getattr(metadata_latest, f.name)
         if value is not None:
             setattr(metadata, f.name, value)
 
-    # save
-    if binary:
+    # Save datafile ONLY for verified remote 200 responses with non-empty binary payload
+    if binary and metadata.data_source in (
+        PrefixMetadataDataSource.remote_source_remote_cache,
+        PrefixMetadataDataSource.remote_source_origin_source,
+    ):
         await save_datafile(
             data_path=data_path,
-            hash_type=hash_type,
+            hash_type=hash_type.value,
             prefix=prefix,
             content=binary,
             filename_suffix=datafile_suffix,
             timestamp=metadata.last_modified,
         )
 
-    if metadata.data_source not in (
-        PrefixMetadataDataSource.local_source_ttl_cache,
+    # Persist metadata on fresh downloads AND on 304 ETag matches (to refresh server_timestamp for TTL)
+    if metadata.data_source in (
+        PrefixMetadataDataSource.remote_source_remote_cache,
+        PrefixMetadataDataSource.remote_source_origin_source,
         PrefixMetadataDataSource.local_source_etag_match,
-        PrefixMetadataDataSource.unknown_source_status,
     ):
-        await save_metadatafile(metadata_path=metadata_path, hash_type=hash_type, prefix=prefix, metadata=metadata)
+        await save_metadatafile(
+            metadata_path=metadata_path, hash_type=hash_type.value, prefix=prefix, metadata=metadata
+        )
 
     return metadata
 
@@ -387,7 +427,7 @@ async def pwnedpasswords_get(
     etag: str | None,
     encoding: str,
     http_timeout: int,
-    http_max_retires: int,
+    http_max_retries: int,
     http_proxy: str,
     http_certificates: str,
     http_debug: bool,
@@ -404,7 +444,7 @@ async def pwnedpasswords_get(
             encoding=encoding,
             debug=http_debug,
             timeout=http_timeout,
-            max_retries=http_max_retires,
+            max_retries=http_max_retries,
             proxy=http_proxy,
             verify=http_certificates,
             client=http_client,
@@ -412,38 +452,51 @@ async def pwnedpasswords_get(
     except HibpDownloaderException:
         return None, PrefixMetadata(prefix=prefix, data_source=PrefixMetadataDataSource.unknown_source_status)
 
-    binary = getattr(response, "binary", b"")
-
-    metadata = PrefixMetadata(
-        prefix=prefix,
-        hash_type=hash_type,
-        etag=response.headers.get("etag"),
-        bytes=len(binary),
-        server_timestamp=response.headers.get("date"),
-        last_modified=response.headers.get("last-modified"),
-        content_encoding=response.headers.get("content-encoding"),
-        content_checksum=hashed_sha256(binary) if binary else None,
-    )
-
     if response.status_code == 304:  # HTTP 304 Not Modified status
-        metadata.data_source = PrefixMetadataDataSource.local_source_etag_match
-    elif response.status_code == 200:
+        metadata = PrefixMetadata(
+            prefix=prefix,
+            hash_type=hash_type,
+            etag=response.headers.get("etag"),
+            bytes=None,  # Preserve existing file size on merge
+            server_timestamp=response.headers.get("date") or datetime.now().astimezone(),
+            last_modified=response.headers.get("last-modified"),
+            content_encoding=None,
+            content_checksum=None,
+            data_source=PrefixMetadataDataSource.local_source_etag_match,
+        )
+        return None, metadata
+
+    if response.status_code == 200:
+        binary = getattr(response, "binary", b"")
         if not verify_binary_encoding(binary, encoding):
             logger.warning(f"Prefix {prefix}: Invalid binary received (mismatch with expected encoding '{encoding}')")
             return None, PrefixMetadata(prefix=prefix, data_source=PrefixMetadataDataSource.unknown_source_status)
+
         if (
             response.headers.get("cf-cache-status", "").upper() == "HIT"
         ):  # Fragile: relies on HIBP hosted via Cloudflare
-            metadata.data_source = PrefixMetadataDataSource.remote_source_remote_cache
+            data_source = PrefixMetadataDataSource.remote_source_remote_cache
         else:
-            metadata.data_source = PrefixMetadataDataSource.remote_source_origin_source
-    else:
-        metadata.data_source = PrefixMetadataDataSource.unknown_source_status
+            data_source = PrefixMetadataDataSource.remote_source_origin_source
 
-    return binary, metadata
+        metadata = PrefixMetadata(
+            prefix=prefix,
+            hash_type=hash_type,
+            etag=response.headers.get("etag"),
+            bytes=len(binary),
+            server_timestamp=response.headers.get("date") or datetime.now().astimezone(),
+            last_modified=response.headers.get("last-modified"),
+            content_encoding=response.headers.get("content-encoding"),
+            content_checksum=hashed_sha256(binary),
+            data_source=data_source,
+        )
+        return binary, metadata
+
+    logger.warning(f"Prefix {prefix}: Unexpected HTTP status {response.status_code}; skipping save")
+    return None, PrefixMetadata(prefix=prefix, data_source=PrefixMetadataDataSource.unknown_source_status)
 
 
-def results_queue_processor(q: Queue, summary_queue: Queue) -> None:
+def results_queue_processor(q: Any, summary_queue: Any) -> None:
     running_stats = QueueRunningStats()
 
     try:

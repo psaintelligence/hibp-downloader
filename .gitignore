@@ -12,6 +12,7 @@ dist/
 build/
 packages/
 docs/site/
+docs/.cache/
 
 poetry.lock
 .pdm-build

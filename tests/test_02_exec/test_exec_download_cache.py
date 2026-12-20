@@ -18,11 +18,18 @@ Note: the periodic stats log line (source=[lc:N et:N ...]) only fires every 25 q
 so these tests use per-prefix debug messages and file-system state instead of that summary line.
 """
 
+import json
 import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
+
+import pytest
 
 from ..helpers.content_inspect import is_match_error_warn
 from ..helpers.exec_helpers import exec_command
+
+pytestmark = pytest.mark.live
 
 
 # ---------------------------------------------------------------------------
@@ -88,18 +95,13 @@ def _mtimes(paths: list[str]) -> dict[str, float]:
 # ---------------------------------------------------------------------------
 
 
-def test_exec_download_etag_respected():
+def test_exec_download_etag_respected(tmp_path: Path) -> None:
     """
     Second download with --local-cache-ttl=0 must use ETags (304) rather than
-    re-fetching full data.  Confirms Bug 1 fix: per-request If-None-Match header.
-
-    Observable evidence:
-    - "Skipping" debug lines must NOT appear (TTL is bypassed, so ETag requests go out)
-    - Data file mtimes must be unchanged (304 means no new content written)
-    - The run must complete cleanly (no errors)
+    re-fetching full data. Confirms per-request If-None-Match header.
     """
     prefix = str(uuid4().hex)[0:4]
-    data_path = f"/tmp/hibp-test/{prefix}"
+    data_path = str(tmp_path / prefix)
     test_prefixes = [f"{prefix}{s}" for s in ("0", "1", "2", "3")]
 
     # First download — populates data files and .meta files
@@ -114,7 +116,7 @@ def test_exec_download_etag_respected():
     mtimes_before = _mtimes(data_paths)
 
     # Second download — TTL bypassed via --local-cache-ttl=0, so ETag conditional
-    # requests must be sent.  Server should return 304 (ETags match) → no file rewrite.
+    # requests must be sent. Server should return 304 (ETags match) -> no file rewrite.
     args = _base_args(prefix, data_path) + ["--local-cache-ttl", "0"]
     _, stderr2, rc2 = _run(args)
     assert rc2 == 0
@@ -134,28 +136,17 @@ def test_exec_download_etag_respected():
     for path in data_paths:
         assert mtimes_after[path] == mtimes_before[path], (
             f"Data file {path} was rewritten on the second run despite TTL=0. "
-            f"This means a full download occurred instead of a 304 ETag match — "
-            f"the If-None-Match header is not being sent correctly on the second request."
+            f"This means a full download occurred instead of a 304 ETag match."
         )
 
 
-# ---------------------------------------------------------------------------
-# Test: local TTL cache skips the API entirely
-# ---------------------------------------------------------------------------
-
-
-def test_exec_download_local_ttl_skips_api():
+def test_exec_download_local_ttl_skips_api(tmp_path: Path) -> None:
     """
     Second download within the default TTL must serve all previously-downloaded
     prefixes from the local cache without making any API requests for them.
-    Confirms the TTL-skip path sets data_source = local_source_ttl_cache.
-
-    Observable evidence:
-    - "Skipping {prefix}; local-cache has" debug line for every cached prefix
-    - Data file mtimes unchanged (no rewrite when served from TTL cache)
     """
     prefix = str(uuid4().hex)[0:4]
-    data_path = f"/tmp/hibp-test/{prefix}"
+    data_path = str(tmp_path / prefix)
     test_prefixes = [f"{prefix}{s}" for s in ("0", "1", "2", "3")]
 
     # First download — 4 prefixes (0–3)
@@ -186,29 +177,18 @@ def test_exec_download_local_ttl_skips_api():
     # Data files must be untouched
     mtimes_after = _mtimes(data_paths)
     for path in data_paths:
-        assert mtimes_after[path] == mtimes_before[path], (
-            f"Data file {path} was rewritten during a TTL-cache hit — "
-            f"the local cache skip is not preventing file writes."
-        )
+        assert mtimes_after[path] == mtimes_before[path], f"Data file {path} was rewritten during a TTL-cache hit."
 
 
-# ---------------------------------------------------------------------------
-# Test: metadata file NOT overwritten on 304 (TTL clock preserved)
-# ---------------------------------------------------------------------------
-
-
-def test_exec_download_metadata_not_overwritten_on_etag_match():
+def test_exec_download_etag_refreshes_expired_ttl_and_preserves_metadata(tmp_path: Path) -> None:
     """
-    When a 304 Not Modified is received, the .meta file must NOT be rewritten.
-    Overwriting it would reset server_timestamp, which defeats the TTL cache on
-    the next run.  Confirms Bug 2 fix: etag-match excluded from metadata save.
-
-    Observable evidence:
-    - .meta file mtime is unchanged after a TTL=0 second run (304 path)
-    - A third run within default TTL correctly serves from the local TTL cache
+    When a local entry's TTL has expired and the server responds 304 Not Modified:
+    - The data file is NOT rewritten (mtime unchanged)
+    - Existing metadata fields (bytes, content_checksum, etag) are preserved
+    - server_timestamp is refreshed so a subsequent run within default TTL is served from local cache
     """
     prefix = str(uuid4().hex)[0:4]
-    data_path = f"/tmp/hibp-test/{prefix}"
+    data_path = str(tmp_path / prefix)
     test_prefixes = [f"{prefix}{s}" for s in ("0", "1", "2", "3")]
 
     # First download — write data + metadata
@@ -216,59 +196,54 @@ def test_exec_download_metadata_not_overwritten_on_etag_match():
     assert rc == 0
     _assert_clean_run(stderr.decode())
 
-    # Collect .meta mtimes and verify they exist
+    data_paths = [_data_file_path(data_path, "sha1", p) for p in test_prefixes]
     meta_paths = [_meta_file_path(data_path, "sha1", p) for p in test_prefixes]
-    for path in meta_paths:
-        assert os.path.isfile(path), f"Expected metadata file to exist after first download: {path}"
-    meta_mtimes_before = _mtimes(meta_paths)
+    mtimes_before = _mtimes(data_paths)
 
-    # Second download with TTL=0 — should trigger ETag requests → 304 responses
-    args = _base_args(prefix, data_path) + ["--local-cache-ttl", "0"]
-    _, stderr2, rc2 = _run(args)
+    # Age server_timestamp in .meta files past the 12h TTL and record original bytes/checksum
+    original_meta: dict[str, dict[str, object]] = {}
+    expired_ts = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    for path in meta_paths:
+        with open(path, encoding="utf8") as f:
+            meta_obj = json.load(f)
+        original_meta[path] = dict(meta_obj)
+        meta_obj["server_timestamp"] = expired_ts
+        with open(path, "w", encoding="utf8") as f:
+            json.dump(meta_obj, f)
+
+    # Second download with default TTL — expired TTL triggers conditional ETag request -> 304
+    _, stderr2, rc2 = _run(_base_args(prefix, data_path))
     assert rc2 == 0
     _assert_clean_run(stderr2.decode(), allow_creating=False)
 
-    # .meta files must NOT have been rewritten on 304
-    meta_mtimes_after = _mtimes(meta_paths)
-    for path in meta_paths:
-        assert meta_mtimes_after[path] == meta_mtimes_before[path], (
-            f"Metadata file {path} was rewritten after a 304 ETag match. "
-            f"This resets server_timestamp and breaks the TTL cache on subsequent runs."
-        )
+    # Data files must NOT have been rewritten
+    assert _mtimes(data_paths) == mtimes_before
 
-    # Third download — must be served from TTL cache (server_timestamp was preserved)
+    # Metadata must preserve bytes & content_checksum while refreshing server_timestamp
+    for path in meta_paths:
+        with open(path, encoding="utf8") as f:
+            refreshed = json.load(f)
+        assert refreshed["bytes"] == original_meta[path]["bytes"]
+        assert refreshed["content_checksum"] == original_meta[path]["content_checksum"]
+        assert refreshed["server_timestamp"] != expired_ts
+
+    # Third download — must now be served from local TTL cache
     _, stderr3, rc3 = _run(_base_args(prefix, data_path, first_suffix="0", last_suffix="3"))
     assert rc3 == 0
     _assert_clean_run(stderr3.decode(), allow_creating=False)
 
     stderr3_str = stderr3.decode()
     for p in test_prefixes:
-        assert f"Skipping {p}; local-cache has" in stderr3_str, (
-            f"Prefix {p} was NOT served from TTL cache on the third run. "
-            f"This suggests the .meta file's server_timestamp was reset by the 304 response "
-            f"on the second run, causing the TTL clock to restart."
-        )
+        assert f"Skipping {p}; local-cache has" in stderr3_str
 
 
-# ---------------------------------------------------------------------------
-# Test: deleted data file triggers re-download (not silently skipped)
-# ---------------------------------------------------------------------------
-
-
-def test_exec_download_missing_datafile_triggers_redownload():
+def test_exec_download_missing_datafile_triggers_redownload(tmp_path: Path) -> None:
     """
     If a .gz data file is deleted, the next download must re-fetch it even if
     the corresponding .meta file still exists (and is within TTL).
-    Confirms Bug 3 fix: load_metadata() returns empty PrefixMetadata when
-    the data file is absent, forcing a full re-download without using cached ETags.
-
-    Observable evidence:
-    - Deleted prefixes must NOT show "Skipping" (they are re-downloaded)
-    - Intact prefixes MUST show "Skipping" (TTL still valid, files present)
-    - Deleted data files are recreated on disk after the second run
     """
     prefix = str(uuid4().hex)[0:4]
-    data_path = f"/tmp/hibp-test/{prefix}"
+    data_path = str(tmp_path / prefix)
 
     deleted_prefixes = [f"{prefix}0", f"{prefix}2"]
     intact_prefixes = [f"{prefix}1", f"{prefix}3"]
@@ -294,22 +269,14 @@ def test_exec_download_missing_datafile_triggers_redownload():
 
     # Deleted prefixes must NOT be skipped (they must be re-downloaded)
     for p in deleted_prefixes:
-        assert f"Skipping {p}; local-cache has" not in stderr2_str, (
-            f"Prefix {p} was incorrectly served from the local TTL cache despite its data file "
-            f"being deleted. The missing-file detection in load_metadata() is not working."
-        )
+        assert f"Skipping {p}; local-cache has" not in stderr2_str
 
     # Intact prefixes MUST be served from TTL cache (files are present and TTL is valid)
     for p in intact_prefixes:
-        assert f"Skipping {p}; local-cache has" in stderr2_str, (
-            f"Prefix {p} should have been served from the local TTL cache (data file intact, "
-            f"within TTL), but it was re-downloaded."
-        )
+        assert f"Skipping {p}; local-cache has" in stderr2_str
 
     # Deleted files must have been recreated
     for p in deleted_prefixes:
         path = _data_file_path(data_path, "sha1", p)
-        assert os.path.isfile(path), (
-            f"Data file {path} was not recreated after being deleted — the re-download did not produce a file."
-        )
-        assert os.path.getsize(path) > 0, f"Data file {path} was recreated but is empty."
+        assert os.path.isfile(path)
+        assert os.path.getsize(path) > 0

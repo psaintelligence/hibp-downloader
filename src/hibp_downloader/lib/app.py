@@ -1,19 +1,13 @@
+import os
 import sys
+from typing import Annotated
 
 import typer
-from typing import Annotated
 
 from .. import HELP_EPILOG_FOOTER, LOGGER_NAME, __title__, __version__, app_context
 from ..commands import hibp_download, hibp_generate, hibp_query, hibp_validate
 from ..exceptions import HibpDownloaderException
-from ..lib.logger import logger_get
-
-"""
-2026-04-05 Bug fix JimTheFrog and the AI:
-Data_path was not optional at parse time, preventing subcommand help from displaying:
-- Added default empty string at app.py line 50.
-- Non-help execution still enforces --data-path with error at app.py:73.
-"""
+from ..lib.logger import logger_get, logger_setlevel
 
 logger = logger_get(name=LOGGER_NAME)
 app = typer.Typer(
@@ -34,7 +28,7 @@ def invoke_app() -> None:
         load_commands()
         app()
     except HibpDownloaderException:
-        exit(1)
+        sys.exit(1)
 
 
 @app.callback()
@@ -54,7 +48,7 @@ def main(
             help="Path where metadata is saved; by default both data and metadata are saved in the same --data-path",
             envvar="HIBPDL_METADATA_PATH",
             show_envvar=False,
-            hidden=False if app_context.debug else True,
+            hidden=not app_context.debug,
         ),
     ] = "",
     debug: Annotated[
@@ -82,18 +76,24 @@ def main(
     if not data_path:
         raise typer.BadParameter("Missing option '--data-path'", param_hint="--data-path")
 
-    # debug is captured at __init__; referenced here for happy linters
-    if debug:
-        ...
-
-    # quiet is captured at __init__; referenced here for happy linters
+    # Apply effective log level dynamically (quiet overrides debug)
     if quiet:
-        ...
+        app_context.debug = False
+        logger_setlevel(LOGGER_NAME, "fatal")
+    elif debug:
+        app_context.debug = True
+        logger_setlevel(LOGGER_NAME, "debug")
+    else:
+        app_context.debug = False
+        logger_setlevel(LOGGER_NAME, "info")
+
+    expanded_data_path = os.path.expanduser(data_path)
+    expanded_metadata_path = os.path.expanduser(metadata_path) if metadata_path else expanded_data_path
 
     # command context
     app_context.command = ctx.invoked_subcommand
-    app_context.data_path = data_path
-    app_context.metadata_path = metadata_path if metadata_path else data_path
+    app_context.data_path = expanded_data_path
+    app_context.metadata_path = expanded_metadata_path
 
     # start
     logger.info(f"{__title__}: v{__version__}")

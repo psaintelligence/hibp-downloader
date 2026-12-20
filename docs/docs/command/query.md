@@ -31,21 +31,22 @@ against it — no intermediate steps, no database, no extra storage.
  4. Returns the match status and HIBP occurrence count as JSON.
 
 ## Usage
-![screenshot-help.png](../assets/img/screenshot-query-help.png)
+![hibp-downloader query command help output](../assets/img/screenshot-query-help.png)
 
 !!! caution
 
-    By default the CLI will prompt for the password without echoing it.  The `--password` option 
-    passes the value directly, but be aware that this may record the password in clear-text in 
-    shell history and system logs.
+    By default the CLI prompts for the password without echoing it. For non-interactive usage, prefer passing
+    the password via the `HIBPDL_PASSWORD` environment variable rather than `--password`, as CLI arguments are
+    visible in shell history and `/proc/<pid>/cmdline` (a warning is logged whenever `--password` is used).
 
 ## Example: with prompt input
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore query
-2023-11-12T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.1.5
+2026-06-06T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
 Password:
-2023-11-12T22:03:26+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
+2026-06-06T22:03:26+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
+  "data_file": "/opt/storage/hibp-datastore/sha1/88/43/8843d.gz",
   "data_path": "/opt/storage/hibp-datastore",
   "hash": "8843D7F92416211DE9EBB963FF4CE28125932878",
   "hash_type": "sha1",
@@ -54,12 +55,13 @@ Password:
 }
 ```
 
-## Example: using --password option input
+## Example: using HIBPDL_PASSWORD environment variable
 ```commandline
-$ hibp-downloader --data-path /opt/storage/hibp-datastore query --password foobar
-2023-11-12T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.1.5
-2023-11-12T22:05:38+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
+$ HIBPDL_PASSWORD=foobar hibp-downloader --data-path /opt/storage/hibp-datastore query
+2026-06-06T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
+2026-06-06T22:05:38+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
+  "data_file": "/opt/storage/hibp-datastore/sha1/88/43/8843d.gz",
   "data_path": "/opt/storage/hibp-datastore",
   "hash": "8843D7F92416211DE9EBB963FF4CE28125932878",
   "hash_type": "sha1",
@@ -68,11 +70,12 @@ $ hibp-downloader --data-path /opt/storage/hibp-datastore query --password fooba
 }
 ```
 
-## Example: query time using --password option
-Response time at around 600ms from NFS-backed storage; fast enough to use directly for services. 
+## Example: query time using --quiet
+Response time at around 600ms from NFS-backed storage; fast enough to use directly for services.
 ```commandline
-$ time hibp-downloader --quiet --data-path /opt/storage/hibp-datastore query --password foobar
+$ time HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /opt/storage/hibp-datastore query
 {
+  "data_file": "/opt/storage/hibp-datastore/sha1/88/43/8843d.gz",
   "data_path": "/opt/storage/hibp-datastore",
   "hash": "8843D7F92416211DE9EBB963FF4CE28125932878",
   "hash_type": "sha1",

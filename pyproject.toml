@@ -1,19 +1,22 @@
 [build-system]
-build-backend = "pdm.backend"
-requires = ["pdm-backend"]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/hibp_downloader/__init__.py"
 
-# project
-# ===
-[tool.poetry]
-version = "0.4.8"
+[tool.hatch.build.targets.wheel]
+packages = ["src/hibp_downloader"]
+
+[tool.uv]
+exclude-newer = "14 days ago"
 
 [project]
 name = "hibp-downloader"
-license = {text = "BSD-3-Clause" }
-authors = [{name="Nicholas de Jong", email="ndejong@psaintelligence.com"}]
+dynamic = ["version"]
+license = "BSD-3-Clause"
+authors = [{ name = "Nicholas de Jong", email = "ndejong@psaintelligence.com" }]
 description = "Efficiently download HIBP new pwned password data by hash-prefix for a local-copy"
-version = "0.4.8"
 readme = "README.md"
 requires-python = ">=3.10,<4"
 keywords = ["hibp-downloader", "hibp", "haveibeenpwned", "haveibeenpwned-downloader", "sha1", "ntlm"]
@@ -25,65 +28,55 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14"
+    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "httpx[http2]>=0.21",   # https://pypi.org/project/httpx/#history
-    "httpcore>=0.14",       # https://pypi.org/project/httpcore/#history
-    "aiofiles>=0.8",        # https://pypi.org/project/aiofiles/#history
-    "typer>=0.9.0",         # https://pypi.org/project/typer/#history
-    "shellingham>=1.3.0"    # https://pypi.org/project/shellingham/#history
+    "httpx[http2]>=0.21",
+    "aiofiles>=0.8",
+    "typer>=0.9.0",
 ]
 
 [project.scripts]
 hibp-downloader = "hibp_downloader.main:entrypoint"
 
 [project.urls]
-Documentation = "https://psaintelligence.github.io/hibp-downloader"
+Documentation = "https://psaintelligence.github.io/hibp-downloader/"
 Homepage = "https://github.com/psaintelligence/hibp-downloader"
 Repository = "https://github.com/psaintelligence/hibp-downloader"
 "Bug Tracker" = "https://github.com/psaintelligence/hibp-downloader/issues"
 
-[tool.uv]
-exclude-newer = "14 days ago"
-
-
-
-
-# mypy
-# ===
-[tool.mypy]
-pretty = true
-warn_redundant_casts = true
-#warn_unused_ignores = true
-namespace_packages = true
-show_error_codes = true
-show_error_context = true
-warn_no_return = true
-warn_unreachable = true
-
-
-# dependency-groups
-# ===
 [dependency-groups]
 dev = [
-  "ruff",
-  "pytest",
-  "mypy",
-  "types-aiofiles",
+    "basedpyright>=1.20.0",
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+    "types-aiofiles>=23.0.0",
 ]
 
-
-# ruff
-# ===
 [tool.ruff]
+target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
-ignore = ["E501"]  # E501 line too long (151 > 120 characters)
+select = ["E", "W", "F", "I", "B", "C4", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["hibp_downloader"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**.py" = ["F401"]  # F401 module imported but unused
-"src/hibp_downloader/models/__init__.py" = ["F401"]  # F401 Module imported but unused
-"src/**/app.py" = ["W293"]  # W293 blank line contains whitespace
-"src/hibp_downloader/lib/md4.py" = ["E203", "E741"]  # E203 whitespace before ':'; E741 ambiguous variable name 'l'
+"src/hibp_downloader/models/__init__.py" = ["F401"]
+"src/hibp_downloader/lib/md4.py" = ["E203", "E741", "UP", "SIM", "B", "C4"]
+
+[tool.basedpyright]
+pythonVersion = "3.10"
+typeCheckingMode = "standard"
+include = ["src/hibp_downloader", "tests"]
+exclude = ["**/node_modules", "**/__pycache__", "venv", ".venv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = '-ra -m "not live"'
+markers = [
+    "live: tests that make real network requests to api.pwnedpasswords.com",
+]
