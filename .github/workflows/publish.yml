@@ -12,84 +12,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tag-alignment:
-    name: "Verify tag == __version__"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Verify git tag matches package version
-        env:
-          TAG_REF: ${{ github.ref }}
-        run: |
-          set -euo pipefail
-          TAG_VERSION="${TAG_REF#refs/tags/v}"
-          PKG_VERSION="$(python -c "import pathlib, re; text = pathlib.Path('src/hibp_downloader/__init__.py').read_text(encoding='utf-8'); m = re.search(r'^__version__\s*=\s*[\"\x27]([^\"\x27]+)[\"\x27]', text, re.M); assert m, '__version__ not found'; print(m.group(1))")"
-          echo "Tag version: ${TAG_VERSION}"
-          echo "Package version: ${PKG_VERSION}"
-          if [ "${TAG_VERSION}" != "${PKG_VERSION}" ]; then
-            echo "::error::Pushed git tag '${TAG_VERSION}' does not match package version '${PKG_VERSION}' in src/hibp_downloader/__init__.py"
-            exit 1
-          fi
-
-  project-tests:
+  tests:
     name: "Test suite (reusable)"
-    uses: ./.github/workflows/project-tests.yml
+    uses: psaintelligence/github-workflows-public/.github/workflows/python-test.yml@d7eb5e4656e00aab25d691b7aa3e2148ba8c4b0b # v1.3.0
     permissions:
       contents: read
+    with:
+      coverage_package: hibp_downloader
+      smoke_command: "import hibp_downloader; assert hibp_downloader.__version__; print('-> hibp-downloader', hibp_downloader.__version__)"
+      smoke_cli: "hibp-downloader --version"
 
   build:
     name: "Build, Checksum & SBOM"
-    needs: [tag-alignment, project-tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    needs: [tests]
+    uses: psaintelligence/github-workflows-public/.github/workflows/python-build.yml@d7eb5e4656e00aab25d691b7aa3e2148ba8c4b0b # v1.3.0
     permissions:
       contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Build package
-        run: |
-          set -euo pipefail
-          uv build --out-dir dist/packages
-          (cd dist/packages && sha256sum -- ./*.whl ./*.tar.gz > ../SHA256SUMS.txt)
-
-      - name: Generate CycloneDX SBOM
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          path: .
-          format: cyclonedx-json
-          output-file: dist/sbom.cdx.json
-          upload-artifact: false
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-dist
-          path: dist
+    with:
+      version_file: src/hibp_downloader/__init__.py
 
   publish-pypi:
     name: "Publish to PyPI (OIDC)"
@@ -99,7 +39,6 @@ jobs:
     environment: pypi
     permissions:
       id-token: write
-
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -115,39 +54,8 @@ jobs:
   github-release:
     name: "Attest & Create GitHub Release"
     needs: [build, publish-pypi]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    uses: psaintelligence/github-workflows-public/.github/workflows/python-release.yml@d7eb5e4656e00aab25d691b7aa3e2148ba8c4b0b # v1.3.0
     permissions:
       id-token: write
       attestations: write
       contents: write
-
-    steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-dist
-          path: dist
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: "dist/packages/*"
-
-      - name: Attest CycloneDX SBOM
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
-        with:
-          subject-path: "dist/packages/*"
-          sbom-path: "dist/sbom.cdx.json"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          files: |
-            dist/packages/*.whl
-            dist/packages/*.tar.gz
-            dist/SHA256SUMS.txt
-            dist/sbom.cdx.json
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

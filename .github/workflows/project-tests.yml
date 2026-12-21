@@ -10,110 +10,12 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: project-tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  test:
-    name: "Test & Lint (Python ${{ matrix.python-version }})"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  tests:
+    uses: psaintelligence/github-workflows-public/.github/workflows/python-test.yml@d7eb5e4656e00aab25d691b7aa3e2148ba8c4b0b # v1.3.0
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Sync dependencies
-        run: uv sync --locked --group dev
-
-      - name: Run ruff lint and format checks
-        run: |
-          uv run --group dev ruff check src tests
-          uv run --group dev ruff format --check src tests
-
-      - name: Run typecheck
-        run: uv run --group dev basedpyright
-
-      - name: Run offline test suite with coverage
-        run: uv run --group dev pytest -vv --cov=hibp_downloader --cov-report=term-missing
-
-  cross-platform:
-    name: "Test (${{ matrix.os }}, Python 3.13)"
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.13
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Sync dependencies
-        run: uv sync --locked --group dev
-
-      - name: Run offline test suite
-        run: uv run --group dev pytest -vv --tb=short
-
-  build-smoke:
-    name: "Build & Wheel Smoke Test (Python 3.12)"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Build package and smoke-test wheel
-        run: |
-          set -euo pipefail
-          uv build --out-dir "${RUNNER_TEMP}/dist"
-          uv venv "${RUNNER_TEMP}/smoke-venv"
-          uv pip install --python "${RUNNER_TEMP}/smoke-venv/bin/python" "${RUNNER_TEMP}/dist"/*.whl
-          "${RUNNER_TEMP}/smoke-venv/bin/hibp-downloader" --version
-          "${RUNNER_TEMP}/smoke-venv/bin/hibp-downloader" --help > /dev/null
+    with:
+      coverage_package: hibp_downloader
+      smoke_command: "import hibp_downloader; assert hibp_downloader.__version__; print('-> hibp-downloader', hibp_downloader.__version__)"
+      smoke_cli: "hibp-downloader --version"
