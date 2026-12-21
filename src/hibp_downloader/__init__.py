@@ -7,7 +7,7 @@ from os import cpu_count, getenv
 from .models import AppContext
 
 __title__ = "HIBP Downloader"
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 LOGGER_NAME = "hibp-downloader"
 PWNEDPASSWORDS_API_URL = "https://api.pwnedpasswords.com"

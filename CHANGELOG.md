@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
+### Fixed
+- Fixed Windows CI test portability issues (`USERPROFILE`/`HOMEDRIVE`/`HOMEPATH` tilde expansion, UTF-8/wide-column subprocess env defaults, `time.time()` timer-tick sleep margin, dynamic RFC 2822 loopback `Date` headers, and UTF-8 byte stdin helpers).
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

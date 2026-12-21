@@ -3,6 +3,7 @@ import gzip
 import json
 import sys
 import threading
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -86,7 +87,7 @@ def test_download_loopback_e2e_json_etag_ttl_and_retry(tmp_path: Path) -> None:
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(304)
                 self.send_header("ETag", etag)
-                self.send_header("Date", "Mon, 21 Dec 2026 00:00:00 GMT")
+                self.send_header("Date", formatdate(usegmt=True))
                 self.end_headers()
                 return
 
@@ -95,7 +96,7 @@ def test_download_loopback_e2e_json_etag_ttl_and_retry(tmp_path: Path) -> None:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("CF-Cache-Status", "HIT")
             self.send_header("ETag", etag)
-            self.send_header("Date", "Mon, 21 Dec 2026 00:00:00 GMT")
+            self.send_header("Date", formatdate(usegmt=True))
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -357,25 +358,21 @@ def test_query_hash_stdin_hashes_and_exit_code(tmp_path: Path) -> None:
     assert rc_c2 != 0
 
     # --stdin batch cleartext passwords -> NDJSON
-    import subprocess
-
-    proc = subprocess.run(
-        ["hibp-downloader", "--quiet", "--data-path", str(data_dir), "query", "--stdin"],
-        input="foobar\nnot-in-store\n\n",
-        text=True,
-        capture_output=True,
-        check=False,
+    stdout_s, stderr_s, rc_s = exec_command(
+        "hibp-downloader",
+        ["--quiet", "--data-path", str(data_dir), "query", "--stdin"],
+        input_bytes=b"foobar\nnot-in-store\n\n",
     )
-    assert proc.returncode == 0, proc.stderr
-    lines = [json.loads(line) for line in proc.stdout.strip().splitlines()]
+    assert rc_s == 0, stderr_s.decode()
+    lines = [json.loads(line) for line in stdout_s.decode().strip().splitlines()]
     assert len(lines) == 2
     assert lines[0]["status"] == "Found"
     assert lines[1]["status"] == "Not Found"
 
     # --stdin --hashes with repeated prefix + invalid hash + --exit-code -> 2
-    proc_h = subprocess.run(
+    stdout_h, _, rc_h = exec_command(
+        "hibp-downloader",
         [
-            "hibp-downloader",
             "--quiet",
             "--data-path",
             str(data_dir),
@@ -384,13 +381,10 @@ def test_query_hash_stdin_hashes_and_exit_code(tmp_path: Path) -> None:
             "--hashes",
             "--exit-code",
         ],
-        input=f"{found_hash}\n{found_hash}\nnot-a-hash\n",
-        text=True,
-        capture_output=True,
-        check=False,
+        input_bytes=f"{found_hash}\n{found_hash}\nnot-a-hash\n".encode(),
     )
-    assert proc_h.returncode == 2
-    h_lines = [json.loads(line) for line in proc_h.stdout.strip().splitlines()]
+    assert rc_h == 2
+    h_lines = [json.loads(line) for line in stdout_h.decode().strip().splitlines()]
     assert h_lines[0]["status"] == "Found"
     assert h_lines[1]["status"] == "Found"
     assert "Invalid sha1 hash" in h_lines[2]["status"]

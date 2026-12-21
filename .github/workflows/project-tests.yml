@@ -85,7 +85,7 @@ jobs:
         run: uv sync --locked --group dev
 
       - name: Run offline test suite
-        run: uv run --group dev pytest -vv
+        run: uv run --group dev pytest -vv --tb=short
 
   build-smoke:
     name: "Build & Wheel Smoke Test (Python 3.12)"

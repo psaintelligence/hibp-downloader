@@ -70,7 +70,7 @@ def test_queue_item_stats_start_time_factory_and_prefix_count_sum() -> None:
         remote_source_origin_source_count=0,
         unknown_source_status_count=0,
     )
-    time.sleep(0.01)
+    time.sleep(0.05)
     s2 = QueueItemStats(
         prefix_first="00002",
         prefix_last="00004",

@@ -322,11 +322,18 @@ def test_validate_cli_exit_codes_and_tilde_expansion(tmp_path: Path) -> None:
 
     asyncio.run(seed())
 
+    home_env = {
+        "HOME": str(fake_home),
+        "USERPROFILE": str(fake_home),
+        "HOMEDRIVE": "",
+        "HOMEPATH": "",
+    }
+
     # Valid range using ~/ expansion -> exit 0
     _, stderr, rc = exec_command(
         "hibp-downloader",
         ["--data-path", "~/hibp-data", "validate", "--first-hash", "00000", "--last-hash", "00000"],
-        env={"HOME": str(fake_home)},
+        env=home_env,
     )
     assert rc == 0, stderr.decode()
     assert "Valid datafiles:    1" in stderr.decode()
@@ -335,7 +342,7 @@ def test_validate_cli_exit_codes_and_tilde_expansion(tmp_path: Path) -> None:
     _, stderr2, rc2 = exec_command(
         "hibp-downloader",
         ["--data-path", "~/hibp-data", "validate", "--first-hash", "00000", "--last-hash", "00001", "--dry-run"],
-        env={"HOME": str(fake_home)},
+        env=home_env,
     )
     assert rc2 == 1
     assert "Missing datafiles:  1" in stderr2.decode()
@@ -344,10 +351,10 @@ def test_validate_cli_exit_codes_and_tilde_expansion(tmp_path: Path) -> None:
     stdout_q, stderr_q, rc_q = exec_command(
         "hibp-downloader",
         ["--data-path", "~/hibp-data", "query"],
-        env={"HOME": str(fake_home), "HIBPDL_PASSWORD": "not-in-00000"},
+        env={**home_env, "HIBPDL_PASSWORD": "not-in-00000"},
     )
     assert rc_q == 0, stderr_q.decode()
-    assert json.loads(stdout_q.decode())["data_path"] == str(data_dir)
+    assert Path(json.loads(stdout_q.decode())["data_path"]) == data_dir
 
     # generate with ~/ expansion works
     _, stderr_g, rc_g = exec_command(
@@ -363,7 +370,7 @@ def test_validate_cli_exit_codes_and_tilde_expansion(tmp_path: Path) -> None:
             "--filename",
             "~/out.txt",
         ],
-        env={"HOME": str(fake_home)},
+        env=home_env,
     )
     assert rc_g == 0, stderr_g.decode()
     assert (fake_home / "out.txt").read_text(encoding="utf8").splitlines() == [
