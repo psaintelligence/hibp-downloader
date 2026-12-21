@@ -1,4 +1,4 @@
-# PSA Intelligence HIBP Downloader
+# HIBP Downloader
 
 [![PyPI](https://img.shields.io/pypi/v/hibp-downloader.svg)](https://pypi.org/project/hibp-downloader/)
 [![Python](https://img.shields.io/pypi/pyversions/hibp-downloader.svg)](https://pypi.org/project/hibp-downloader/)
@@ -6,7 +6,7 @@
 [![Docs](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml)
 [![License](https://img.shields.io/github/license/psaintelligence/hibp-downloader.svg)](https://github.com/psaintelligence/hibp-downloader/blob/main/LICENSE)
 
-Maintained by **[PSA Intelligence](https://github.com/psaintelligence)**.
+Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)**.
 
 This is a CLI tool to efficiently download a local copy of the pwned password hash data from the very awesome
 [HIBP](https://haveibeenpwned.com/Passwords) pwned passwords [api-endpoint](https://api.pwnedpasswords.com) using
