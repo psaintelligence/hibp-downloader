@@ -5,33 +5,22 @@ Guidelines for updating the package version and building release distributions.
 ## Versioning Scheme
 
 This project uses **Semantic Versioning (SemVer)**: `MAJOR.MINOR.PATCH`.
-Version strings are defined authoritatively in:
-1. `pyproject.toml` (`[project]` and `[tool.poetry]` tables)
-2. `src/hibp_downloader/__init__.py` (`__version__` string)
+The version string is single-sourced in:
+1. `src/hibp_downloader/__init__.py` (`__version__` string, consumed dynamically by `hatchling` via `[tool.hatch.version]`)
 
-To prevent clobbering existing packages in the build destination (`dist/`), the version's **patch** number must be bumped before compiling a new build.
+Releases are published to PyPI via GitHub Actions OIDC Trusted Publishing when a matching `vX.Y.Z` git tag is pushed (see `.github/workflows/publish.yml`).
 
 ---
 
 ## Bumping the Version
 
-A helper script is provided at `.agents/workflows/scripts/bump_semver_patch.py` to automate version incrementing.
+A helper script is provided at `.agents/workflows/scripts/bump_semver_patch.py` to automate patch version incrementing.
 
-### 1. Automatic Bumping (Recommended)
-Running the `make build` target automatically runs the version bump script before calling `uv build`.
+### Manual Bumping
+Run the script directly with the isolated `uv` environment:
 ```bash
-make build
-```
-
-### 2. Manual Bumping
-If you need to bump the version without compiling a package immediately, run the script directly:
-```bash
-make run -- .agents/workflows/scripts/bump_semver_patch.py
-```
-Or use the direct sandboxed `uv` command:
-```bash
-UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-download \
-UV_CACHE_DIR=/tmp/.uv-cache-hibp-download \
+UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-downloader \
+UV_CACHE_DIR=/tmp/.uv-cache-hibp-downloader \
 UV_LINK_MODE=copy \
 uv run python .agents/workflows/scripts/bump_semver_patch.py
 ```
@@ -41,8 +30,7 @@ uv run python .agents/workflows/scripts/bump_semver_patch.py
 ## How the Script Works
 
 The `bump_semver_patch.py` script:
-1. Locates `pyproject.toml` and `src/hibp_downloader/__init__.py`.
-2. Parses the `version` field in `pyproject.toml`.
-3. Parses the version into `major`, `minor`, and `patch` integers.
-4. Increments the `patch` digit by 1.
-5. Performs regular expression replacements on both metadata files to write the updated version string.
+1. Locates `src/hibp_downloader/__init__.py`.
+2. Parses `__version__` into `major`, `minor`, and `patch` integers.
+3. Increments the `patch` digit by 1 and updates `src/hibp_downloader/__init__.py`.
+4. Runs `uv lock` with isolated environment variables (`UV_PROJECT_ENVIRONMENT`, `UV_CACHE_DIR`, `UV_LINK_MODE=copy`).

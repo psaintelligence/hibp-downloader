@@ -52,5 +52,68 @@ jobs:
       - name: Run typecheck
         run: uv run --group dev basedpyright
 
+      - name: Run offline test suite with coverage
+        run: uv run --group dev pytest -vv --cov=hibp_downloader --cov-report=term-missing
+
+  cross-platform:
+    name: "Test (${{ matrix.os }}, Python 3.13)"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Sync dependencies
+        run: uv sync --locked --group dev
+
       - name: Run offline test suite
         run: uv run --group dev pytest -vv
+
+  build-smoke:
+    name: "Build & Wheel Smoke Test (Python 3.12)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Build package and smoke-test wheel
+        run: |
+          set -euo pipefail
+          uv build --out-dir "${RUNNER_TEMP}/dist"
+          uv venv "${RUNNER_TEMP}/smoke-venv"
+          uv pip install --python "${RUNNER_TEMP}/smoke-venv/bin/python" "${RUNNER_TEMP}/dist"/*.whl
+          "${RUNNER_TEMP}/smoke-venv/bin/hibp-downloader" --version
+          "${RUNNER_TEMP}/smoke-venv/bin/hibp-downloader" --help > /dev/null

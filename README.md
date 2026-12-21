@@ -38,6 +38,17 @@ pipx install hibp-downloader
 ## Usage (download)
 ![hibp-downloader CLI help output](https://raw.githubusercontent.com/psaintelligence/hibp-downloader/main/docs/docs/assets/img/screenshot-help.png)
 
+```commandline
+# Initial SHA-1 sync (full dataset: 00000..fffff)
+hibp-downloader --data-path /path/to/data download
+
+# Incremental update (skips entries within --local-cache-ttl, uses ETags thereafter)
+hibp-downloader --data-path /path/to/data download --hash-type sha1
+
+# Download a specific prefix range for NTLM hashes
+hibp-downloader --data-path /path/to/data download --hash-type ntlm --first-hash 00000 --last-hash 00fff
+```
+
 ## Performance
 Sample download activity log; host with 32 cores on 500Mbit/s connection.
 ```text
@@ -64,6 +75,17 @@ Query passwords directly against the compressed data store — no decompression,
 import required. This is the recommended approach for any password-checking lookup.
 ![hibp-downloader query command help output](https://raw.githubusercontent.com/psaintelligence/hibp-downloader/main/docs/docs/assets/img/screenshot-query-help.png)
 
+```commandline
+# Interactive hidden password prompt (recommended)
+hibp-downloader --data-path /path/to/data query
+
+# Non-interactive lookup via environment variable (avoids exposing password in shell history / argv)
+HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /path/to/data query
+
+# NTLM lookup
+HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /path/to/data query --hash-type ntlm
+```
+
 ## Usage (generate)
 Generate a single decompressed text file from the data store. If you are generating this to
 import into a database for lookups, consider using the `query` command directly instead —
@@ -85,9 +107,19 @@ make setup        # Create isolated venv and sync dev dependencies
 make lint         # Run ruff lint and format checks
 make typecheck    # Run basedpyright
 make test         # Run offline pytest suite
+make test-cov     # Run offline pytest suite with coverage report
 make test-live    # Run live integration tests against api.pwnedpasswords.com
 make build        # Build sdist and wheel
+make smoke-wheel  # Build wheel and smoke-test in an isolated temp venv
 make docs-build   # Build Zensical documentation (--strict)
+```
+
+## Security
+Please report vulnerabilities following the [PSA Intelligence Security Policy](https://github.com/psaintelligence/.github/blob/main/SECURITY.md).
+
+Release artifacts published to GitHub Releases include GitHub Actions build provenance attestations. Verify a downloaded wheel or sdist with:
+```commandline
+gh attestation verify hibp_downloader-*.whl --repo psaintelligence/hibp-downloader
 ```
 
 ## Project
@@ -95,5 +127,6 @@ make docs-build   # Build Zensical documentation (--strict)
  - Docs - [psaintelligence.github.io/hibp-downloader](https://psaintelligence.github.io/hibp-downloader/)
  - PyPI - [pypi.org/project/hibp-downloader/](https://pypi.org/project/hibp-downloader/)
  - GitHub - [github.com/psaintelligence/hibp-downloader](https://github.com/psaintelligence/hibp-downloader)
+ - Changelog - [CHANGELOG.md](CHANGELOG.md)
  - License - BSD-3-Clause (see [LICENSE](LICENSE))
 

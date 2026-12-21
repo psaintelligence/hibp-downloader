@@ -22,16 +22,30 @@ This is useful when you need a plain-text export for a specific tool or pipeline
 data in this format.  For general-purpose password-checking lookups, the [`query`](query.md)
 command is a much better fit.
 
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--filename` | required | Destination path for the single decompressed text file. |
+| `--hash-type` | `sha1` | Hash dataset (`sha1` or `ntlm`). |
+| `--first-hash` | `00000` | Start prefix (trimmed to first 5 hex chars). |
+| `--last-hash` | `fffff` | End prefix (trimmed to first 5 hex chars). |
+| `--overwrite` | `false` | Atomically overwrite the output file if it already exists. |
+| `--skip-missing` | `false` | Skip missing prefix datafiles instead of aborting. |
+
 ## Usage
 ![hibp-downloader generate command help output](../assets/img/screenshot-generate-help.png)
 
 ## Example
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore generate --filename /tmp/onebigfile.txt
-2026-06-06T21:53:31+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
+2026-06-06T21:53:31+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
 2026-06-06T21:53:31+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 2026-06-06T21:53:31+1000 | INFO | hibp-downloader | Prefix position '00000' appending to '/tmp/onebigfile.txt'
 2026-06-06T21:53:32+1000 | INFO | hibp-downloader | Prefix position '00190' appending to '/tmp/onebigfile.txt'
 2026-06-06T21:53:32+1000 | INFO | hibp-downloader | Prefix position '00320' appending to '/tmp/onebigfile.txt'
 2026-06-06T21:53:33+1000 | INFO | hibp-downloader | Prefix position '004b0' appending to '/tmp/onebigfile.txt'
+
+# Export a partial dataset, overwriting any existing file
+hibp-downloader --data-path /opt/storage/hibp-datastore generate --filename /tmp/partial.txt --skip-missing --overwrite
 ```

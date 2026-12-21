@@ -1,5 +1,6 @@
 import contextlib
 import gzip
+import io
 import json
 import os
 import re
@@ -16,10 +17,30 @@ from hibp_downloader import LOGGER_NAME
 from hibp_downloader.exceptions import HibpDownloaderException
 from hibp_downloader.lib.logger import logger_get
 from hibp_downloader.models import PrefixMetadata
+from hibp_downloader.models.prefix_metadata import parse_timestamp
 
 logger = logger_get(name=LOGGER_NAME)
 
-_HIBP_LINE_RE = re.compile(r"^[0-9A-Fa-f]+:[0-9]+$")
+MAX_DECOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MiB decompression bomb cap
+_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
+_HIBP_DATA_RE = re.compile(
+    rb"\A(?:[ \t]*\r?\n)*[ \t]*[0-9A-Fa-f]+:[0-9]+[ \t]*(?:\r?\n[ \t]*(?:[0-9A-Fa-f]+:[0-9]+[ \t]*)?)*\Z"
+)
+
+
+def _validate_path_segment(value: str, label: str) -> None:
+    if not value or "/" in value or "\\" in value or "\x00" in value or ".." in value:
+        raise ValueError(f"Invalid {label}: {value!r}")
+
+
+def decompress_gzip_limited(data: bytes, max_bytes: int | None = None) -> bytes:
+    """Decompress gzip bytes while enforcing an upper bound on output size."""
+    limit = MAX_DECOMPRESSED_BYTES if max_bytes is None else max_bytes
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
+        decompressed = gz.read(limit + 1)
+    if len(decompressed) > limit:
+        raise ValueError(f"Decompressed payload exceeded maximum allowed size of {limit} bytes")
+    return decompressed
 
 
 def generate_filepath(
@@ -28,6 +49,11 @@ def generate_filepath(
     prefix: str,
     filename_suffix: str,
 ) -> Path:
+    _validate_path_segment(hash_type, "hash_type")
+    _validate_path_segment(filename_suffix, "filename_suffix")
+    _validate_path_segment(prefix, "prefix")
+    if len(prefix) < 4 or any(ch not in _HEX_CHARS for ch in prefix):
+        raise ValueError(f"Invalid hex prefix: {prefix!r}")
     return Path(
         os.path.join(
             os.path.expanduser(str(base_path)),
@@ -83,13 +109,12 @@ async def save_datafile(
     content: bytes,
     timestamp: str | datetime | None = None,
 ) -> None:
-    if isinstance(timestamp, str):
-        timestamp = datetime.fromisoformat(timestamp)
+    parsed_ts = parse_timestamp(timestamp)
 
     await save_bytesfile(
         filepath=generate_filepath(data_path, hash_type, prefix, filename_suffix),
         content=content,
-        timestamp=timestamp,
+        timestamp=parsed_ts,
     )
 
 
@@ -136,8 +161,8 @@ async def load_datafile(
         pass
     elif decompression_type in ("gz", "gzip"):
         try:
-            data = gzip.decompress(data)
-        except (gzip.BadGzipFile, zlib.error, EOFError, OSError) as e:
+            data = decompress_gzip_limited(data)
+        except (gzip.BadGzipFile, zlib.error, EOFError, OSError, ValueError) as e:
             raise HibpDownloaderException(f"Failed to decompress datafile {data_filepath}: {e}") from e
     else:
         raise HibpDownloaderException(f"Unsupported decompression_type {decompression_type}")
@@ -190,22 +215,17 @@ async def load_metadata(
         )
         return PrefixMetadata(prefix=prefix)
 
-    if isinstance(prefix_metadata.server_timestamp, str):
-        prefix_metadata.server_timestamp = datetime.fromisoformat(prefix_metadata.server_timestamp)
-    if isinstance(prefix_metadata.last_modified, str):
-        prefix_metadata.last_modified = datetime.fromisoformat(prefix_metadata.last_modified)
-
     # If the data file is missing despite metadata existing, force a re-download
     # by returning empty metadata (clears etag and server_timestamp so we don't skip)
     data_file = generate_filepath(data_path, hash_type, prefix, datafile_suffix)
-    if not data_file.is_file():
+    if not await aiofiles.os.path.isfile(data_file):
         logger.debug(
             f"Data file {str(data_file)!r} missing despite metadata existing for {prefix!r}, forcing re-download"
         )
         return PrefixMetadata(prefix=prefix)
 
     if not prefix_metadata.bytes or prefix_metadata.bytes < 1:
-        prefix_metadata.bytes = data_file.stat().st_size
+        prefix_metadata.bytes = (await aiofiles.os.stat(data_file)).st_size
 
     return prefix_metadata
 
@@ -220,7 +240,7 @@ def encoding_type_file_suffix(encoding_type: str | None) -> str:
     return encoding_type.lower()
 
 
-def is_valid_gzip(data: bytes) -> bool:
+def is_valid_gzip(data: bytes, max_decompressed_bytes: int | None = None) -> bool:
     """Verify that the content is a valid gzip archive containing HIBP range data.
 
     Fully acknowledging github.com/matrix for the original implementation in branch fix-issue-10.
@@ -232,8 +252,8 @@ def is_valid_gzip(data: bytes) -> bool:
     if not data.startswith(b"\x1f\x8b"):
         return False
     try:
-        decompressed = gzip.decompress(data)
-    except (gzip.BadGzipFile, zlib.error, EOFError, OSError):
+        decompressed = decompress_gzip_limited(data, max_bytes=max_decompressed_bytes)
+    except (gzip.BadGzipFile, zlib.error, EOFError, OSError, ValueError):
         return False
     return is_valid_identity(decompressed)
 
@@ -242,14 +262,7 @@ def is_valid_identity(data: bytes) -> bool:
     """Verify that the content is non-empty valid plain-text HIBP HEXSUFFIX:COUNT range data."""
     if not data:
         return False
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines:
-        return False
-    return all(_HIBP_LINE_RE.match(line) is not None for line in lines)
+    return _HIBP_DATA_RE.fullmatch(data) is not None
 
 
 def verify_binary_encoding(data: bytes, encoding_type: str | None) -> bool:

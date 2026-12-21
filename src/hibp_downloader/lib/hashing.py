@@ -3,6 +3,17 @@ import hashlib
 from .md4 import MD4
 
 
+def _probe_hashlib_md4() -> bool:
+    try:
+        hashlib.new("md4", b"")
+    except ValueError:
+        return False
+    return True
+
+
+_HASHLIB_MD4_AVAILABLE = _probe_hashlib_md4()
+
+
 def hashed_sha1(value: str) -> str:
     # usedforsecurity=False: hash is used for HIBP prefix lookup, not cryptography.
     # Prevents errors on FIPS-enabled builds (parameter available from Python 3.9+,
@@ -11,7 +22,10 @@ def hashed_sha1(value: str) -> str:
 
 
 def hashed_ntlm(value: str) -> str:
-    return MD4(value.encode("utf-16le")).hexdigest().lower()
+    encoded = value.encode("utf-16le")
+    if _HASHLIB_MD4_AVAILABLE:
+        return hashlib.new("md4", encoded).hexdigest().lower()
+    return MD4(encoded).hexdigest().lower()
 
 
 def hashed_sha256(data: bytes) -> str:

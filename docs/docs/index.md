@@ -38,6 +38,17 @@ pipx install hibp-downloader
 ## Usage (download)
 ![hibp-downloader CLI help output](assets/img/screenshot-help.png)
 
+```commandline
+# Initial SHA-1 sync (full dataset: 00000..fffff)
+hibp-downloader --data-path /path/to/data download
+
+# Incremental update (uses local TTL cache + ETags)
+hibp-downloader --data-path /path/to/data download --hash-type sha1
+
+# Download a specific prefix range for NTLM hashes
+hibp-downloader --data-path /path/to/data download --hash-type ntlm --first-hash 00000 --last-hash 00fff
+```
+
 ## Performance
 Sample download activity log; host with 32 cores on 500Mbit/s connection.
 ```text
@@ -63,6 +74,17 @@ Sample download activity log; host with 32 cores on 500Mbit/s connection.
 Query passwords directly against the compressed data store — no decompression, no database
 import required. This is the recommended approach for any password-checking lookup.
 ![hibp-downloader query command help output](assets/img/screenshot-query-help.png)
+
+```commandline
+# Interactive hidden password prompt (recommended)
+hibp-downloader --data-path /path/to/data query
+
+# Non-interactive lookup via environment variable
+HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /path/to/data query
+
+# NTLM lookup
+HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /path/to/data query --hash-type ntlm
+```
 
 ## Usage (generate)
 Generate a single decompressed text file from the data store. If you are generating this to

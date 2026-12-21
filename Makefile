@@ -14,7 +14,7 @@ ifeq (run,$(firstword $(MAKECMDGOALS)))
   $(eval $(EVAL_ARGS):;@:)
 endif
 
-.PHONY: help setup sync format lint lint-fix typecheck test test-verbose test-live build clean all run docs-sync docs-build docs-serve
+.PHONY: help setup sync format lint lint-fix typecheck test test-cov test-verbose test-live build smoke-wheel clean all run docs-sync docs-build docs-serve
 .DEFAULT_GOAL := help
 
 help:
@@ -27,9 +27,11 @@ ifeq (,$(findstring run,$(MAKECMDGOALS)))
 	@echo "  make lint-fix     - Auto-fix ruff issues and format"
 	@echo "  make typecheck    - Run basedpyright"
 	@echo "  make test         - Run offline pytest suite"
+	@echo "  make test-cov     - Run offline pytest suite with coverage report"
 	@echo "  make test-verbose - Run offline pytest suite (verbose)"
 	@echo "  make test-live    - Run live integration tests against api.pwnedpasswords.com"
 	@echo "  make build        - Build sdist and wheel using uv"
+	@echo "  make smoke-wheel  - Build wheel and smoke-test in an isolated temp venv"
 	@echo "  make run          - Run development version of hibp-downloader (use help, query help, etc.)"
 	@echo "  make clean        - Clean build & cache artifacts"
 	@echo "  make docs-sync    - Sync documentation dependencies"
@@ -64,6 +66,9 @@ typecheck:
 test:
 	$(UV) run --group dev pytest
 
+test-cov:
+	$(UV) run --group dev pytest --cov=hibp_downloader --cov-report=term-missing
+
 test-verbose:
 	$(UV) run --group dev pytest -vv
 
@@ -73,8 +78,20 @@ test-live:
 build:
 	$(UV) build
 
+smoke-wheel:
+	@set -eu; \
+	TMP_DIST=$$(mktemp -d /tmp/.hibp-downloader-dist.XXXXXX); \
+	TMP_VENV=$$(mktemp -d /tmp/.hibp-downloader-smoke-venv.XXXXXX); \
+	trap 'rm -rf "$$TMP_DIST" "$$TMP_VENV"' EXIT; \
+	$(UV) build --out-dir "$$TMP_DIST"; \
+	$(UV) venv --clear "$$TMP_VENV"; \
+	UV_CACHE_DIR=$(CACHE) UV_LINK_MODE=copy uv pip install --python "$$TMP_VENV/bin/python" "$$TMP_DIST"/*.whl; \
+	"$$TMP_VENV/bin/hibp-downloader" --version; \
+	"$$TMP_VENV/bin/hibp-downloader" --help > /dev/null; \
+	echo "Wheel smoke test passed."
+
 clean:
-	rm -rf build/ .pdm-build/ .mypy_cache/ .pytest_cache/ .ruff_cache/ *.egg-info src/*.egg-info
+	rm -rf build/ .pdm-build/ .mypy_cache/ .pytest_cache/ .ruff_cache/ .dmypy.json *.egg-info src/*.egg-info
 	find src tests -type d -name __pycache__ -prune -exec rm -rf {} +
 
 run:

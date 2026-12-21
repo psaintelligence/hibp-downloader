@@ -4,7 +4,7 @@ Guidelines and examples for running common development tasks on this codebase.
 
 ## Make Targets (Recommended)
 
-To avoid accidentally creating a local `.venv` in the repository, you should use the provided [Makefile](file:///home/ndejong/cyberco/projects/hibp-downloader/Makefile) for most tasks. The `Makefile` automatically exports the required sandboxed environment variables.
+To avoid accidentally creating a local `.venv` in the repository, you should use the provided [Makefile](../../Makefile) for most tasks. The `Makefile` automatically exports the required sandboxed environment variables.
 
 ### Common Commands
 
@@ -12,9 +12,10 @@ To avoid accidentally creating a local `.venv` in the repository, you should use
   ```bash
   make format
   ```
-- **Lint**: Lint and check types using `ruff` and `mypy`.
+- **Lint**: Check lint and formatting using `ruff` (run `make typecheck` for `basedpyright`).
   ```bash
   make lint
+  make typecheck
   ```
 - **Test**: Run all unit and integration tests using `pytest`.
   ```bash
@@ -50,7 +51,7 @@ Examples:
   ```
 - **Execute Download**:
   ```bash
-  make run download --hash-type sha1 --local-db /path/to/db
+  make -- run --data-path /path/to/data download --hash-type sha1
   ```
 
 ---
@@ -60,8 +61,8 @@ Examples:
 If you must run `uv` commands directly, you **must** prefix them with the environment overrides to enforce sandboxing. Failing to do so will result in a local `.venv` directory, which is strictly prohibited.
 
 ```bash
-UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-download \
-UV_CACHE_DIR=/tmp/.uv-cache-hibp-download \
+UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-downloader \
+UV_CACHE_DIR=/tmp/.uv-cache-hibp-downloader \
 UV_LINK_MODE=copy \
 uv <command>
 ```
@@ -70,15 +71,15 @@ uv <command>
 
 - **Direct test run**:
   ```bash
-  UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-download \
-  UV_CACHE_DIR=/tmp/.uv-cache-hibp-download \
+  UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-downloader \
+  UV_CACHE_DIR=/tmp/.uv-cache-hibp-downloader \
   UV_LINK_MODE=copy \
   uv run pytest tests/ -vv
   ```
 - **Direct single test run**:
   ```bash
-  UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-download \
-  UV_CACHE_DIR=/tmp/.uv-cache-hibp-download \
+  UV_PROJECT_ENVIRONMENT=${HOME}/.local/venvs/hibp-downloader \
+  UV_CACHE_DIR=/tmp/.uv-cache-hibp-downloader \
   UV_LINK_MODE=copy \
-  uv run pytest tests/test_http.py::test_http_fetch
+  uv run pytest tests/test_02_offline/test_http_and_download.py
   ```

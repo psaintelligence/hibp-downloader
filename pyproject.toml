@@ -31,8 +31,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "httpx[http2]>=0.21",
-    "aiofiles>=0.8",
+    "httpx[http2]>=0.26.0",
+    "aiofiles>=23.1.0",
     "typer>=0.9.0",
 ]
 
@@ -49,6 +49,7 @@ Repository = "https://github.com/psaintelligence/hibp-downloader"
 dev = [
     "basedpyright>=1.20.0",
     "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
     "ruff>=0.8.0",
     "types-aiofiles>=23.0.0",
 ]
@@ -66,7 +67,6 @@ known-first-party = ["hibp_downloader"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/hibp_downloader/models/__init__.py" = ["F401"]
-"src/hibp_downloader/lib/md4.py" = ["E203", "E741", "UP", "SIM", "B", "C4"]
 
 [tool.basedpyright]
 pythonVersion = "3.10"

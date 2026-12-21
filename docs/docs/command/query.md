@@ -30,6 +30,17 @@ against it — no intermediate steps, no database, no extra storage.
  3. Decompresses that single file in memory and searches for the full hash.
  4. Returns the match status and HIBP occurrence count as JSON.
 
+## Options
+
+| Option | Env Var | Default | Description |
+|--------|---------|---------|-------------|
+| `--password` | `HIBPDL_PASSWORD` | prompt | Cleartext password to hash and query. |
+| `--hash` | — | — | Pre-computed SHA-1 (40 hex) or NTLM (32 hex) hash. |
+| `--hash-type` | — | `sha1` | Hash dataset (`sha1` or `ntlm`). |
+| `--stdin` | — | `false` | Batch mode: read passwords line-by-line from stdin and emit NDJSON. |
+| `--hashes` | — | `false` | Treat `--stdin` input lines as pre-computed hashes. |
+| `--exit-code` | — | `false` | Exit `0` if found, `1` if not found, `2` on error. |
+
 ## Usage
 ![hibp-downloader query command help output](../assets/img/screenshot-query-help.png)
 
@@ -42,7 +53,7 @@ against it — no intermediate steps, no database, no extra storage.
 ## Example: with prompt input
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore query
-2026-06-06T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
+2026-06-06T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
 Password:
 2026-06-06T22:03:26+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
@@ -58,7 +69,7 @@ Password:
 ## Example: using HIBPDL_PASSWORD environment variable
 ```commandline
 $ HIBPDL_PASSWORD=foobar hibp-downloader --data-path /opt/storage/hibp-datastore query
-2026-06-06T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
+2026-06-06T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
 2026-06-06T22:05:38+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
   "data_file": "/opt/storage/hibp-datastore/sha1/88/43/8843d.gz",
@@ -86,4 +97,14 @@ $ time HIBPDL_PASSWORD=foobar hibp-downloader --quiet --data-path /opt/storage/h
 real    0m0.591s
 user    0m0.446s
 sys     0m0.052s
+```
+
+## Example: pre-computed hash and batch stdin (NDJSON)
+```commandline
+# Query a pre-computed SHA-1 hash with scripting exit codes (0=found, 1=not found, 2=error)
+hibp-downloader --quiet --data-path /opt/storage/hibp-datastore query --hash 8843D7F92416211DE9EBB963FF4CE28125932878 --exit-code
+
+# Batch query pre-computed hashes from stdin (cached per 5-char prefix, outputs NDJSON)
+printf "8843D7F92416211DE9EBB963FF4CE28125932878\n5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8\n" | \
+  hibp-downloader --quiet --data-path /opt/storage/hibp-datastore query --stdin --hashes
 ```

@@ -1,9 +1,18 @@
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from enum import Enum
 
 from .hash_type import HashType
+
+
+def parse_timestamp(value: str | datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+    dt = parsedate_to_datetime(value) if "," in value else datetime.fromisoformat(value)
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 class PrefixMetadataDataSource(str, Enum):
@@ -28,17 +37,8 @@ class PrefixMetadata:
     data_source: PrefixMetadataDataSource | None = field(default=None)
 
     def __post_init__(self):
-        if isinstance(self.server_timestamp, str):
-            if ", " in self.server_timestamp:
-                self.server_timestamp = parsedate_to_datetime(self.server_timestamp)
-            else:
-                self.server_timestamp = datetime.fromisoformat(self.server_timestamp)
-
-        if isinstance(self.last_modified, str):
-            if "," in self.last_modified:
-                self.last_modified = parsedate_to_datetime(self.last_modified)
-            else:
-                self.last_modified = datetime.fromisoformat(self.last_modified)
+        self.server_timestamp = parse_timestamp(self.server_timestamp)
+        self.last_modified = parse_timestamp(self.last_modified)
 
     def as_dict(self):
         return {k: v for k, v in asdict(self).items() if v is not None}

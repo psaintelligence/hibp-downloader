@@ -1,13 +1,17 @@
 import asyncio
+import math
+import os
 import random
+import ssl
 from collections.abc import Callable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from hibp_downloader import LOGGER_NAME, __title__, __version__
+from hibp_downloader import LOGGER_NAME, __version__
 from hibp_downloader.exceptions import HibpDownloaderException
 from hibp_downloader.lib.logger import logger_get
 
@@ -16,6 +20,21 @@ logger = logger_get(LOGGER_NAME)
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap per prefix response
 RETRY_BACKOFF_BASE = 0.5  # seconds
 RETRY_BACKOFF_MAX = 30.0  # seconds
+
+
+def redact_proxy_url(proxy: str) -> str:
+    if not proxy:
+        return ""
+    parsed = urlsplit(proxy)
+    if parsed.username is None and parsed.password is None:
+        return proxy
+    hostname = parsed.hostname or ""
+    if ":" in hostname and not hostname.startswith("["):
+        hostname = f"[{hostname}]"
+    netloc = f"***:***@{hostname}"
+    if parsed.port is not None:
+        netloc = f"{netloc}:{parsed.port}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
 def _is_retryable_status(status_code: int) -> bool:
@@ -30,6 +49,8 @@ def _parse_retry_after(header_value: str | None, backoff_max: float = RETRY_BACK
         return None
     try:
         seconds = float(stripped)
+        if not math.isfinite(seconds):
+            return None
         if seconds < 0:
             return 0.0
         return min(seconds, backoff_max)
@@ -151,7 +172,7 @@ def httpx_client_options(
         event_hooks["request"] = [httpx_debug_request]
         event_hooks["response"] = [httpx_debug_response]
 
-    headers = {"User-Agent": f"{__title__}/{__version__}"}
+    headers = {"User-Agent": f"hibp-downloader/{__version__}"}
 
     if encoding:
         headers["Accept-Encoding"] = encoding
@@ -172,8 +193,14 @@ def httpx_client_options(
     if proxy != "":
         client_options["proxy"] = proxy
 
-    if verify != "":
+    if isinstance(verify, bool):
         client_options["verify"] = verify
+    elif isinstance(verify, str) and verify != "":
+        expanded_verify = os.path.expanduser(verify)
+        if os.path.isdir(expanded_verify):
+            client_options["verify"] = ssl.create_default_context(capath=expanded_verify)
+        else:
+            client_options["verify"] = ssl.create_default_context(cafile=expanded_verify)
 
     if event_hooks:
         client_options["event_hooks"] = event_hooks
@@ -214,6 +241,17 @@ async def _httpx_binary_response_with_client(
                         )
                     retry_delay = _compute_retry_delay(attempt, retry_after=retry_after, backoff_base=backoff_base)
                 elif response.status_code == 200:
+                    content_length = response.headers.get("content-length")
+                    if content_length:
+                        try:
+                            cl_val = int(content_length.strip())
+                        except ValueError:
+                            cl_val = None
+                        if cl_val is not None and cl_val > max_response_bytes:
+                            raise HibpDownloaderException(
+                                f"Response Content-Length ({cl_val}) exceeded maximum allowed size of "
+                                f"{max_response_bytes} bytes: {url!r}"
+                            )
                     chunks: list[bytes] = []
                     total_bytes = 0
                     async for part in response.aiter_raw():

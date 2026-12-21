@@ -26,9 +26,27 @@ window (default 12 hours) to avoid unnecessary re-requests in short time periods
 The `--force` option is a convenience flag that sets both `--ignore-etag` and `--local-cache-ttl=0`.
 
 Transient network errors and HTTP `429` / `5xx` responses are automatically retried with exponential backoff, jitter,
-and `Retry-After` header support. You can tune request behavior with `--http-timeout` (default 30 seconds) and
-`--http-max-retries` (default 5 attempts), as well as `--hash-type`, `--first-hash`, `--last-hash`, `--processes`,
-`--chunk-size`, `--http-proxy`, and `--http-certificates`.
+and `Retry-After` header support. Workers use a sliding-window `asyncio.Queue` pool over direct `multiprocessing.Queue`
+IPC so a slow prefix does not stall peer requests.
+
+## Options
+
+| Option | Env Var | Default | Description |
+|--------|---------|---------|-------------|
+| `--hash-type` | `HIBPDL_HASH_TYPE` | `sha1` | Hash dataset (`sha1` or `ntlm`). |
+| `--first-hash` | — | `00000` | Start prefix (trimmed to first 5 hex chars). |
+| `--last-hash` | — | `fffff` | End prefix (trimmed to first 5 hex chars). |
+| `--processes` | — | CPU count | Parallel worker processes. |
+| `--chunk-size` | — | `8` | Concurrent prefix requests per worker process. |
+| `--force` | — | `false` | Equivalent to `--local-cache-ttl=0 --ignore-etag`. |
+| `--ignore-etag` | — | `false` | Ignore `If-None-Match` ETags. |
+| `--local-cache-ttl` | — | `43200` | Local metadata cache TTL in seconds (12 hours). |
+| `--api-url` | `HIBPDL_API_URL` | `https://api.pwnedpasswords.com` | Base API URL override (e.g., internal mirror). |
+| `--http-timeout` | — | `30` | HTTP request timeout in seconds. |
+| `--http-max-retries` | — | `5` | Maximum retry attempts on transient errors. |
+| `--http-proxy` | `HIBPDL_HTTP_PROXY` | — | HTTP/HTTPS/SOCKS5 proxy URL (credentials redacted in logs). |
+| `--http-certificates` | `HIBPDL_HTTP_CERTIFICATES` | — | Path to CA certificate file or directory. |
+| `--json` | — | `false` | Emit a structured JSON summary object to stdout on completion. |
 
 ## Usage
 ![hibp-downloader download command help output](../assets/img/screenshot-download-help.png)
@@ -47,7 +65,7 @@ object. The log includes the current prefix position, the processed data size, h
 ## Example
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore download --first-hash "00000" --last-hash "00fff" --force
-2026-06-06T21:23:57+1000 | INFO | hibp-downloader | HIBP Downloader: v0.4.8
+2026-06-06T21:23:57+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | metadata-path '/opt/storage/hibp-datastore'
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | Created 12 worker processes to consume a queue of prefix-hash values.

@@ -48,16 +48,13 @@ jobs:
     permissions:
       contents: read
 
-  build-and-publish:
-    name: "Build, Attest, & Release"
+  build:
+    name: "Build, Checksum & SBOM"
     needs: [tag-alignment, project-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: pypi
     permissions:
-      id-token: write       # Required for OIDC / Sigstore attestation & PyPI publish
-      attestations: write   # Required for generating and storing build provenance
-      contents: write       # Required for creating/updating the GitHub Release
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -75,22 +72,82 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Build package
-        run: uv build --out-dir dist
+        run: |
+          set -euo pipefail
+          uv build --out-dir dist/packages
+          (cd dist/packages && sha256sum -- ./*.whl ./*.tar.gz > ../SHA256SUMS.txt)
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: dist/sbom.cdx.json
+          upload-artifact: false
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: dist
+
+  publish-pypi:
+    name: "Publish to PyPI (OIDC)"
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/packages/
+
+  github-release:
+    name: "Attest & Create GitHub Release"
+    needs: [build, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: "dist/*"
+          subject-path: "dist/packages/*"
 
-      - name: Publish package to PyPI
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - name: Attest CycloneDX SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: "dist/packages/*"
+          sbom-path: "dist/sbom.cdx.json"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
-            dist/*.whl
-            dist/*.tar.gz
+            dist/packages/*.whl
+            dist/packages/*.tar.gz
+            dist/SHA256SUMS.txt
+            dist/sbom.cdx.json
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

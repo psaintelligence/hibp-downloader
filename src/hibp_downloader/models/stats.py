@@ -125,6 +125,8 @@ class QueueItemStatsCompute:
     stats: QueueItemStats
 
     def __init__(self, results: list[PrefixMetadata]):
+        if not results:
+            raise ValueError("results must not be empty")
         data: dict[str, Any] = {
             "start_time": None,
             "prefix_first": results[0].prefix,

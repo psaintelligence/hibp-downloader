@@ -3,13 +3,11 @@
 #
 
 from os import cpu_count, getenv
-from sys import argv
 
-from .lib.logger import logger_get
 from .models import AppContext
 
 __title__ = "HIBP Downloader"
-__version__ = "0.4.10"
+__version__ = "0.5.0"
 
 LOGGER_NAME = "hibp-downloader"
 PWNEDPASSWORDS_API_URL = "https://api.pwnedpasswords.com"
@@ -32,13 +30,6 @@ def _env_truthy(var_name: str) -> bool:
     return getenv(var_name, "").strip().lower() in ("1", "true", "t", "yes", "y", "on", "enable", "enabled")
 
 
-LOGGER_LEVEL = "info"
-if "--debug" in argv or _env_truthy("HIBPDL_DEBUG"):
-    LOGGER_LEVEL = "debug"
-
-if "--quiet" in argv or _env_truthy("HIBPDL_QUIET"):
-    LOGGER_LEVEL = "fatal"
-
 HELP_EPILOG_FOOTER = f"""
 {__title__} v{__version__}
 
@@ -47,5 +38,4 @@ Docs: [psaintelligence.github.io/hibp-downloader](https://psaintelligence.github
 Project: [github.com/psaintelligence/hibp-downloader](https://github.com/psaintelligence/hibp-downloader)
 """
 
-logger_get(name=LOGGER_NAME, loglevel=LOGGER_LEVEL)
-app_context = AppContext(debug=LOGGER_LEVEL == "debug")
+app_context = AppContext()

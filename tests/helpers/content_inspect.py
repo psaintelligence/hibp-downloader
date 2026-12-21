@@ -4,9 +4,10 @@ def is_match_error_warn(content: str, match_excludes: list[str]) -> bool:
 
 def is_match_strings(content: str, match_strings: list[str], match_excludes: list[str]) -> bool:
     for content_line in content.split("\n"):
-        for match_string in match_strings:
-            if match_string in content_line:
-                return is_match_wo_excludes(content_line=content_line, match_excludes=match_excludes)
+        if any(match_string in content_line for match_string in match_strings) and is_match_wo_excludes(
+            content_line=content_line, match_excludes=match_excludes
+        ):
+            return True
 
     return False
 

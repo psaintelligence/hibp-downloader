@@ -29,7 +29,7 @@ When starting a task on this repository, orient yourself by reading in this orde
 
 ## Documentation Hierarchy
 
-The `.agent` directory is logically separated by concern:
+The `.agents` directory is logically separated by concern:
 - `README.md` (this file): Index and entry point. Rules are in `rules/`, not here.
 - `context/`: System architectures, technical decision records (ADRs).
 - `rules/`: Strict, non-negotiable constraints. Each rule has ONE authoritative file.
@@ -57,5 +57,5 @@ These skills define personas and specialized expertise available to agents:
 
 - **No duplication** — Each concept has ONE authoritative location.
 - **Cross-reference** — Link to details instead of copying content.
-- **Modern Tooling**: Use `uv` with `pdm-backend` for packaging, `ruff` for formatting/linting, and `pytest` for unit testing.
+- **Modern Tooling**: Use `uv` with `hatchling` for packaging, `ruff` for formatting/linting, `basedpyright` for type checking, and `pytest` for testing.
 - **Sandboxed Environment**: Do not create or poll workspace `.venv` files. Use the `Makefile` wrappers.

@@ -1,24 +1,19 @@
+import os
 import re
 import subprocess
 from pathlib import Path
 
 
 def bump_semver_patch() -> None:
-    pyproject_path = Path("pyproject.toml")
     init_path = Path("src/hibp_downloader/__init__.py")
 
-    if not pyproject_path.exists():
-        raise FileNotFoundError(f"Could not find {pyproject_path}")
     if not init_path.exists():
         raise FileNotFoundError(f"Could not find {init_path}")
 
-    # Read pyproject.toml
-    pyproject_content = pyproject_path.read_text(encoding="utf-8")
-
-    # Match project version line: version = "0.3.4"
-    match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_content, re.MULTILINE)
+    init_content = init_path.read_text(encoding="utf-8")
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', init_content, re.MULTILINE)
     if not match:
-        raise ValueError("Could not find version in pyproject.toml")
+        raise ValueError(f"Could not find __version__ in {init_path}")
 
     old_version = match.group(1)
     parts = old_version.split(".")
@@ -29,17 +24,6 @@ def bump_semver_patch() -> None:
     new_version = f"{major}.{minor}.{patch + 1}"
     print(f"Bumping version from {old_version} to {new_version}...")
 
-    # Replace version in pyproject.toml (replaces both project and poetry versions if defined)
-    pyproject_content = re.sub(
-        r'^version\s*=\s*"[^"]+"',
-        f'version = "{new_version}"',
-        pyproject_content,
-        flags=re.MULTILINE,
-    )
-    pyproject_path.write_text(pyproject_content, encoding="utf-8")
-
-    # Replace version in src/hibp_downloader/__init__.py: __version__ = "0.3.4"
-    init_content = init_path.read_text(encoding="utf-8")
     init_content = re.sub(
         r'^__version__\s*=\s*"[^"]+"',
         f'__version__ = "{new_version}"',
@@ -48,10 +32,16 @@ def bump_semver_patch() -> None:
     )
     init_path.write_text(init_content, encoding="utf-8")
 
-    # Run uv lock to synchronize uv.lock
+    # Run uv lock with isolated venv/cache to synchronize uv.lock
     print("Running 'uv lock' to synchronize lock file...")
+    env = {
+        **os.environ,
+        "UV_PROJECT_ENVIRONMENT": str(Path.home() / ".local/venvs/hibp-downloader"),
+        "UV_CACHE_DIR": "/tmp/.uv-cache-hibp-downloader",
+        "UV_LINK_MODE": "copy",
+    }
     try:
-        subprocess.run(["uv", "lock"], check=True)
+        subprocess.run(["uv", "lock"], check=True, env=env)
     except FileNotFoundError:
         print("Warning: 'uv' executable not found. Please run 'uv lock' manually.")
 

@@ -4,6 +4,8 @@ from typing import Any
 
 from .hash_type import HashType
 
+DEFAULT_API_URL = "https://api.pwnedpasswords.com"
+
 
 @dataclass()
 class WorkerArgs:
@@ -21,6 +23,9 @@ class WorkerArgs:
     ignore_etag: bool
     local_cache_ttl: int
     worker_index: int | None = None
+    log_level: str = "info"
+    api_url: str = DEFAULT_API_URL
+    chunk_size: int = 8
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
