@@ -1,7 +1,7 @@
 [project]
 site_name = "PSA Intelligence HIBP Downloader"
 site_url = "https://psaintelligence.github.io/hibp-downloader/"
-site_author = "Nicholas de Jong"
+site_author = "PSA Intelligence Pte Ltd"
 site_description = "Efficiently download new pwned password hashes from api.pwnedpasswords.com fast"
 repo_url = "https://github.com/psaintelligence/hibp-downloader"
 repo_name = "psaintelligence/hibp-downloader"
