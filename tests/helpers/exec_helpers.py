@@ -41,12 +41,3 @@ def exec_command(
         raise TimeoutError(e.output) from e
 
     return sp.stdout, sp.stderr, sp.returncode
-
-
-def is_command(command: str) -> bool:
-    _, _, rc = exec_command("which", ["which"])
-    if rc != 0:
-        raise OSError("Unable to locate the prerequisite 'which' command")
-
-    _, _, rc = exec_command("which", [command])
-    return rc == 0

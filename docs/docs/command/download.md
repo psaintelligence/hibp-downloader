@@ -65,7 +65,7 @@ object. The log includes the current prefix position, the processed data size, h
 ## Example
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore download --first-hash "00000" --last-hash "00fff" --force
-2026-06-06T21:23:57+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
+2026-06-06T21:23:57+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.1
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | metadata-path '/opt/storage/hibp-datastore'
 2026-06-06T21:23:57+1000 | INFO | hibp-downloader | Created 12 worker processes to consume a queue of prefix-hash values.

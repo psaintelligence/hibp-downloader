@@ -48,4 +48,4 @@ updates:
         patterns:
           - "*"
     commit-message:
-      prefix: "chore(docs-deps)"
+      prefix: "chore(docs)"

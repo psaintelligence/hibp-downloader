@@ -36,7 +36,7 @@ against it — no intermediate steps, no database, no extra storage.
 |--------|---------|---------|-------------|
 | `--password` | `HIBPDL_PASSWORD` | prompt | Cleartext password to hash and query. |
 | `--hash` | — | — | Pre-computed SHA-1 (40 hex) or NTLM (32 hex) hash. |
-| `--hash-type` | — | `sha1` | Hash dataset (`sha1` or `ntlm`). |
+| `--hash-type` | `HIBPDL_HASH_TYPE` | `sha1` | Hash dataset (`sha1` or `ntlm`). |
 | `--stdin` | — | `false` | Batch mode: read passwords line-by-line from stdin and emit NDJSON. |
 | `--hashes` | — | `false` | Treat `--stdin` input lines as pre-computed hashes. |
 | `--exit-code` | — | `false` | Exit `0` if found, `1` if not found, `2` on error. |
@@ -53,7 +53,7 @@ against it — no intermediate steps, no database, no extra storage.
 ## Example: with prompt input
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore query
-2026-06-06T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
+2026-06-06T22:03:23+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.1
 Password:
 2026-06-06T22:03:26+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
@@ -69,7 +69,7 @@ Password:
 ## Example: using HIBPDL_PASSWORD environment variable
 ```commandline
 $ HIBPDL_PASSWORD=foobar hibp-downloader --data-path /opt/storage/hibp-datastore query
-2026-06-06T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
+2026-06-06T22:05:38+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.1
 2026-06-06T22:05:38+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 {
   "data_file": "/opt/storage/hibp-datastore/sha1/88/43/8843d.gz",

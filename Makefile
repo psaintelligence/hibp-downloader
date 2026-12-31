@@ -91,7 +91,7 @@ smoke-wheel:
 	echo "Wheel smoke test passed."
 
 clean:
-	rm -rf build/ .pdm-build/ .mypy_cache/ .pytest_cache/ .ruff_cache/ .dmypy.json *.egg-info src/*.egg-info
+	rm -rf dist/ build/ .pytest_cache/ .ruff_cache/ htmlcov/ .coverage *.egg-info src/*.egg-info docs/site docs/.cache
 	find src tests -type d -name __pycache__ -prune -exec rm -rf {} +
 
 run:

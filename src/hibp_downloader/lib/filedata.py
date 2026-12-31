@@ -65,18 +65,6 @@ def generate_filepath(
     )
 
 
-async def append_stringfile(filepath: Path | str, content: str) -> None:
-    expanded = Path(os.path.expanduser(str(filepath)))
-    try:
-        if not await aiofiles.os.path.isfile(expanded):
-            return await save_bytesfile(filepath=expanded, content=content.encode("utf8"))
-        async with aiofiles.open(expanded, mode="a", encoding="utf8") as f:
-            await f.write(content)
-    except OSError as e:
-        logger.error(f"Failed to append string to file {filepath}: {e}")
-        raise HibpDownloaderException(f"Failed to append string file: {e}") from e
-
-
 async def save_bytesfile(filepath: Path | str, content: bytes, timestamp: datetime | None = None) -> None:
     full_path = os.path.realpath(os.path.expanduser(str(filepath)))
     parent_dir = os.path.dirname(full_path)

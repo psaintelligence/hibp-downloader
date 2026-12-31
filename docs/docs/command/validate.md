@@ -17,14 +17,16 @@ If a file fails validation:
 hibp-downloader --data-path /path/to/data validate [OPTIONS]
 ```
 
-### Options
+## Options
 
-* `--hash-type` (`sha1` or `ntlm`): The hash algorithm dataset to validate. [default: `sha1`]
-* `--first-hash`: Start the validator from a specific prefix (trimmed to the first 5 hex characters). [default: `00000`]
-* `--last-hash`: Stop the validator at a specific prefix (trimmed to the first 5 hex characters). [default: `fffff`]
-* `--processes`: Number of parallel worker processes for multi-core validation. [default: CPU core count]
-* `--dry-run`: Report missing, corrupted, or unreadable files without deleting any files. [default: `false`]
-* `--json`: Emit a structured JSON summary object to stdout upon completion. [default: `false`]
+| Option | Env Var | Default | Description |
+|--------|---------|---------|-------------|
+| `--hash-type` | `HIBPDL_HASH_TYPE` | `sha1` | Hash algorithm dataset to validate (`sha1` or `ntlm`). |
+| `--first-hash` | — | `00000` | Start prefix (trimmed to first 5 hex chars). |
+| `--last-hash` | — | `fffff` | End prefix (trimmed to first 5 hex chars). |
+| `--processes` | — | CPU core count | Number of parallel worker processes for multi-core validation. |
+| `--dry-run` | — | `false` | Report missing, corrupted, or unreadable files without deleting any files. |
+| `--json` | — | `false` | Emit a structured JSON summary object to stdout upon completion. |
 
 ## Logs and Progress Updates
 
@@ -39,7 +41,7 @@ During validation, the tool outputs real-time status and rates (files per second
 
 ```commandline
 $ hibp-downloader --data-path /opt/storage/hibp-datastore validate --first-hash "00000" --last-hash "00fff"
-2026-06-06T22:15:32+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.0
+2026-06-06T22:15:32+1000 | INFO | hibp-downloader | HIBP Downloader: v0.5.1
 2026-06-06T22:15:32+1000 | INFO | hibp-downloader | data-path '/opt/storage/hibp-datastore'
 2026-06-06T22:15:32+1000 | INFO | hibp-downloader | metadata-path '/opt/storage/hibp-datastore'
 2026-06-06T22:15:32+1000 | INFO | hibp-downloader | Validating 4096 prefixes...

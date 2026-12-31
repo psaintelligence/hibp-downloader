@@ -140,6 +140,8 @@ def main(
         typer.Option(
             "--hash-type",
             help="Hash type to validate from the --data-path",
+            envvar="HIBPDL_HASH_TYPE",
+            show_envvar=False,
             case_sensitive=False,
         ),
     ] = HashType.sha1,
@@ -193,7 +195,7 @@ def main(
         raise typer.Exit(1)
 
     if metadata_path_str and not os.path.isdir(metadata_path_str):
-        logger.warning(f"Metadata path {metadata_path_str!r} does not exist, unable to continue")
+        logger.error(f"Metadata path {metadata_path_str!r} does not exist, unable to continue")
         raise typer.Exit(1)
 
     logger.info(f"data-path {data_path_str!r}")
@@ -207,7 +209,7 @@ def main(
     stats = ValidationStats()
 
     try:
-        if processes == 1 or total_prefixes <= _PARALLEL_MIN_PREFIXES_PER_WORKER:
+        if processes == 1 or total_prefixes < _PARALLEL_MIN_PREFIXES_PER_WORKER * 2:
             asyncio.run(
                 pwnedpasswords_validate_gather(
                     stats,
@@ -220,45 +222,38 @@ def main(
                 )
             )
         else:
-            effective_workers = min(processes, max(1, total_prefixes // _PARALLEL_MIN_PREFIXES_PER_WORKER))
-            if effective_workers <= 1:
-                asyncio.run(
-                    pwnedpasswords_validate_gather(
-                        stats,
+            effective_workers = min(processes, total_prefixes // _PARALLEL_MIN_PREFIXES_PER_WORKER)
+            subranges = _split_hex_range(normalized_first, normalized_last, effective_workers)
+            logger.info(f"Validating {total_prefixes} prefixes across {len(subranges)} worker processes...")
+            logger.info("Legend: vd = valid, ms = missing, cr = corrupted, er = read-error")
+            log_level = _current_log_level()
+            with ProcessPoolExecutor(max_workers=len(subranges)) as executor:
+                futures = [
+                    executor.submit(
+                        _validate_subrange_worker,
+                        sub_first,
+                        sub_last,
                         hash_type,
-                        normalized_first,
-                        normalized_last,
-                        data_path=data_path,
-                        metadata_path=metadata_path,
-                        dry_run=dry_run,
+                        data_path,
+                        metadata_path,
+                        dry_run,
+                        log_level,
                     )
-                )
-            else:
-                subranges = _split_hex_range(normalized_first, normalized_last, effective_workers)
-                logger.info(f"Validating {total_prefixes} prefixes across {len(subranges)} worker processes...")
-                logger.info("Legend: vd = valid, ms = missing, cr = corrupted, er = read-error")
-                log_level = _current_log_level()
-                with ProcessPoolExecutor(max_workers=len(subranges)) as executor:
-                    futures = [
-                        executor.submit(
-                            _validate_subrange_worker,
-                            sub_first,
-                            sub_last,
-                            hash_type,
-                            data_path,
-                            metadata_path,
-                            dry_run,
-                            log_level,
-                        )
-                        for sub_first, sub_last in subranges
-                    ]
-                    for future in as_completed(futures):
-                        part = future.result()
-                        stats.checked += part["checked"]
-                        stats.valid += part["valid"]
-                        stats.missing_data += part["missing_data"]
-                        stats.corrupted += part["corrupted"]
-                        stats.errors += part["errors"]
+                    for sub_first, sub_last in subranges
+                ]
+                for future in as_completed(futures):
+                    part = future.result()
+                    stats.checked += part["checked"]
+                    stats.valid += part["valid"]
+                    stats.missing_data += part["missing_data"]
+                    stats.corrupted += part["corrupted"]
+                    stats.errors += part["errors"]
+                    rate = stats.checked / stats.run_time if stats.run_time > 0 else 0
+                    logger.info(
+                        f"checked={stats.checked}/{total_prefixes} "
+                        f"stats=[vd:{stats.valid} ms:{stats.missing_data} cr:{stats.corrupted} er:{stats.errors}] "
+                        f"rate={rate:.0f}files/sec runtime={stats.run_time / 60:.1f}min"
+                    )
     except KeyboardInterrupt:
         logger.warning("Validation interrupted by user.")
         raise typer.Exit(130) from None

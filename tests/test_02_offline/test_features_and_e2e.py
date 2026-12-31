@@ -475,3 +475,71 @@ def test_generate_overwrite_and_skip_missing(tmp_path: Path) -> None:
     )
     assert rc_ow == 0, stderr_ow.decode()
     assert out_file.read_text(encoding="utf8").splitlines() == [f"00000{'0' * 35}:1"]
+
+
+def test_env_hash_type_across_commands_and_parallel_validate_progress(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    out_file = tmp_path / "ntlm.txt"
+    ntlm_hash = "00000" + "A" * 27
+
+    async def seed() -> None:
+        for i in range(130):
+            prefix = f"{i:05x}"
+            suffix = ("A" * 27) if i == 0 else ("B" * 27)
+            await save_datafile(data_dir, "ntlm", prefix, "gz", _make_gz([f"{suffix}:7"]))
+
+    asyncio.run(seed())
+    env = {"HIBPDL_HASH_TYPE": "ntlm"}
+
+    # query honors HIBPDL_HASH_TYPE=ntlm
+    stdout_q, stderr_q, rc_q = exec_command(
+        "hibp-downloader",
+        ["--quiet", "--data-path", str(data_dir), "query", "--hash", ntlm_hash],
+        env=env,
+    )
+    assert rc_q == 0, stderr_q.decode()
+    parsed = json.loads(stdout_q.decode())
+    assert parsed["hash_type"] == "ntlm"
+    assert parsed["status"] == "Found"
+
+    # generate honors HIBPDL_HASH_TYPE=ntlm
+    _, stderr_g, rc_g = exec_command(
+        "hibp-downloader",
+        [
+            "--data-path",
+            str(data_dir),
+            "generate",
+            "--first-hash",
+            "00000",
+            "--last-hash",
+            "00000",
+            "--filename",
+            str(out_file),
+        ],
+        env=env,
+    )
+    assert rc_g == 0, stderr_g.decode()
+    assert out_file.read_text(encoding="utf8").splitlines() == [f"00000{'A' * 27}:7"]
+
+    # validate honors HIBPDL_HASH_TYPE=ntlm and logs parallel progress with --processes 2
+    stdout_v, stderr_v, rc_v = exec_command(
+        "hibp-downloader",
+        [
+            "--data-path",
+            str(data_dir),
+            "validate",
+            "--first-hash",
+            "00000",
+            "--last-hash",
+            "00081",
+            "--processes",
+            "2",
+            "--json",
+        ],
+        env=env,
+    )
+    assert rc_v == 0, stderr_v.decode()
+    summary = json.loads(stdout_v.decode())
+    assert summary["hash_type"] == "ntlm"
+    assert summary["valid"] == 130
+    assert "stats=[vd:" in stderr_v.decode()

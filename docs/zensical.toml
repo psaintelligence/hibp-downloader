@@ -8,7 +8,6 @@ repo_name = "psaintelligence/hibp-downloader"
 copyright = "Copyright &copy; 2023 - 2026 PSA Intelligence Pte Ltd"
 docs_dir = "docs"
 extra_css = ["assets/css/extra.css"]
-extra_javascript = ["assets/js/extra.js"]
 
 nav = [
     { "HIBP Downloader" = [
@@ -49,6 +48,7 @@ code = "Roboto Mono"
 [[project.theme.palette]]
 scheme = "default"
 primary = "red"
+accent = "deep orange"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"

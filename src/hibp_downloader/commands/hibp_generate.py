@@ -35,6 +35,8 @@ def main(
         typer.Option(
             "--hash-type",
             help="Hash type to use from the --data-path",
+            envvar="HIBPDL_HASH_TYPE",
+            show_envvar=False,
             case_sensitive=False,
         ),
     ] = HashType.sha1,

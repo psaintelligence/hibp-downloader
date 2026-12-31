@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-01
+
+### Fixed
+- Wired `HIBPDL_HASH_TYPE` environment variable to `--hash-type` on `query`, `generate`, and `validate` (matching `download` and top-level `--help`).
+- Added aggregate progress logging in parallel `validate` mode, promoted missing `metadata_path` to `logger.error`, and simplified worker threshold branching.
+- Removed unused post-refactor helpers (`pwnedpasswords_get_store_gather`, `append_stringfile`, `is_command`), standardized `validate.md` options table and Zensical config, and modernized `Makefile` `clean` target.
+
 ## [0.5.1] - 2026-12-21
 
 ### Fixed

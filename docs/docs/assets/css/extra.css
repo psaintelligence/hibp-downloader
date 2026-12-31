@@ -8,10 +8,6 @@
   color: red;
 }
 
-.gitlab {
-  color: #fc6d26;
-}
-
 .md-copyright__highlight::after {
   content: "";
   display: inline-block;
