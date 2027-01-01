@@ -108,3 +108,20 @@ alternate_style = true
 
 [project.markdown_extensions."pymdownx.tasklist"]
 custom_checkbox = true
+
+[project.plugins.llmstxt]
+full_output = "llms-full.txt"
+markdown_description = "Fast parallel downloader and query CLI for Have I Been Pwned (HIBP) password hash ranges from api.pwnedpasswords.com, maintained by PSA Intelligence Pte Ltd."
+
+[project.plugins.llmstxt.sections]
+"Overview" = ["index.md"]
+"Commands" = [
+    "command/download.md",
+    "command/query.md",
+    "command/generate.md",
+    "command/validate.md",
+]
+"Project" = [
+    "project.md",
+    "license.md",
+]
