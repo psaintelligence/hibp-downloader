@@ -6,8 +6,6 @@
 [![Docs](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](https://github.com/psaintelligence/hibp-downloader/blob/main/LICENSE)
 
-Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)**.
-
 This is a CLI tool to efficiently download a local copy of the pwned password hash data from the very awesome
 [HIBP](https://haveibeenpwned.com/Passwords) pwned passwords [api-endpoint](https://api.pwnedpasswords.com) using
 multiprocessing, async workers, local-caching, content-etags, and HTTP/2 connection pooling to make syncing as fast as

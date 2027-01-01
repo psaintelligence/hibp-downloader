@@ -15,7 +15,7 @@ exclude-newer = "14 days ago"
 name = "hibp-downloader"
 dynamic = ["version"]
 license = "BSD-3-Clause"
-authors = [{ name = "Nicholas de Jong", email = "ndejong@psaintelligence.com" }]
+authors = [{ name = "PSA Intelligence Pte Ltd", email = "contact@psaintelligence.com" }]
 description = "Efficiently download HIBP new pwned password data by hash-prefix for a local-copy"
 readme = "README.md"
 requires-python = ">=3.10,<4"

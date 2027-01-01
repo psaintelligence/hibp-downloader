@@ -29,8 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## Copyright
- - Copyright &copy; 2023 [Nicholas de Jong](https://www.nicholasdejong.com)
  - Copyright &copy; 2023-2025 [Threat Patrols Pty Ltd](https://www.threatpatrols.com)
- - Copyright &copy; 2023-2026 [PSA Intelligence Pte Ltd](https://www.psaintelligence.com)
+ - Copyright &copy; 2023-2026 Nicholas de Jong, [PSA Intelligence Pte Ltd](https://www.psaintelligence.com)
 
 All rights reserved.

@@ -6,8 +6,6 @@
 [![Docs](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hibp-downloader/actions/workflows/docs.yml)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](https://github.com/psaintelligence/hibp-downloader/blob/main/LICENSE)
 
-Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)**.
-
 ## Project Links
 
  - Docs - [psaintelligence.github.io/hibp-downloader](https://psaintelligence.github.io/hibp-downloader/)
