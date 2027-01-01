@@ -2,7 +2,7 @@
 site_name = "PSA Intelligence HIBP Downloader"
 site_url = "https://psaintelligence.github.io/hibp-downloader/"
 site_author = "PSA Intelligence Pte Ltd"
-site_description = "Efficiently download new pwned password hashes from api.pwnedpasswords.com fast"
+site_description = "Fast async CLI to download, validate, and query a local copy of Have I Been Pwned (HIBP) password hashes."
 repo_url = "https://github.com/psaintelligence/hibp-downloader"
 repo_name = "psaintelligence/hibp-downloader"
 copyright = "Copyright &copy; 2023 - 2026 PSA Intelligence Pte Ltd"

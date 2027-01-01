@@ -16,7 +16,7 @@ name = "hibp-downloader"
 dynamic = ["version"]
 license = "BSD-3-Clause"
 authors = [{ name = "PSA Intelligence Pte Ltd", email = "contact@psaintelligence.com" }]
-description = "Efficiently download HIBP new pwned password data by hash-prefix for a local-copy"
+description = "Fast async CLI to download, validate, and query a local copy of Have I Been Pwned (HIBP) password hashes."
 readme = "README.md"
 requires-python = ">=3.10,<4"
 keywords = ["hibp-downloader", "hibp", "haveibeenpwned", "haveibeenpwned-downloader", "sha1", "ntlm"]
